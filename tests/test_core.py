@@ -118,6 +118,8 @@ class AffinityProtocolTests(unittest.TestCase):
         self.assertEqual(len(data["train"][0]), 22542)
         self.assertEqual(len(data["val"][0]), 2504)
         self.assertEqual(len(data["test"][0]), 5010)
+        self.assertEqual(len(data["drug_ids"]), len(data["drugs"]))
+        self.assertEqual(len(data["protein_names"]), len(data["prots"]))
 
     @unittest.skipUnless(Path("data/kiba/Y").exists(), "KIBA data not staged")
     def test_kiba_sixfold_partitions_are_disjoint_and_complete(self) -> None:

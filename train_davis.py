@@ -146,6 +146,8 @@ def load_davis(fraction: float, val_fraction: float, seed: int, data_dir: str | 
         "Y": Y,
         "drugs": drugs,
         "prots": prots,
+        "protein_names": protein_names,
+        "drug_ids": drug_ids,
         "train": pairs(sampled[train_sel]),
         "val": pairs(sampled[val_sel]),
         "test": pairs(np.asarray(test_inds)),
