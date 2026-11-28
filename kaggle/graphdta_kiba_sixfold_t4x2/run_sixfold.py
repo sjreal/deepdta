@@ -106,7 +106,7 @@ def main() -> None:
                 seen_pairs.add(pair)
                 all_rows.append(row)
     Y = pickle.loads((data_dir / "Y").read_bytes(), encoding="latin1")
-    expected_pairs = int(np.sum(~np.isnan(np.asarray(Y, dtype=np.float64))))
+    expected_pairs = int(np.sum(np.isfinite(np.asarray(Y, dtype=np.float64))))
     if len(all_rows) != expected_pairs:
         raise RuntimeError(f"Out-of-fold coverage mismatch: {len(all_rows)} != {expected_pairs}")
     y_true = np.array([float(row["affinity_true"]) for row in all_rows])

@@ -68,7 +68,7 @@ def load_graphdta_data(data_dir: str | Path, fraction: float = 1.0, val_fraction
     drug_ids = list(ligands)
     smiles = [ligands[drug_id] for drug_id in drug_ids]
     sequences = [proteins[name] for name in protein_names]
-    rows, cols = np.where(~np.isnan(Y))
+    rows, cols = np.where(np.isfinite(Y))
     if fold_index is not None:
         if num_folds < 2 or not 0 <= fold_index < num_folds:
             raise ValueError("fold_index must be in [0, num_folds)")

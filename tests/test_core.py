@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import pickle
 import tempfile
 import unittest
 from pathlib import Path
@@ -126,6 +127,10 @@ class AffinityProtocolTests(unittest.TestCase):
             self.assertFalse(test_pairs & train_pairs)
             self.assertFalse(test_pairs & val_pairs)
         self.assertEqual(total, len(seen))
+        Y = pickle.loads(Path("data/kiba/Y").read_bytes(), encoding="latin1")
+        with np.errstate(divide="ignore"):
+            transformed = 9.0 - np.log10(np.asarray(Y, dtype=np.float64))
+        self.assertEqual(total, int(np.sum(np.isfinite(transformed))))
 
 
 class GenerationMetricTests(unittest.TestCase):
