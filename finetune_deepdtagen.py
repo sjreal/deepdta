@@ -10,7 +10,7 @@ import platform
 import random
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +27,7 @@ from deepdta.metrics import concordance_index, rmse
 from train_davis import RunLogger
 from train_graphdta import log_gpu_stats, query_gpu_stats
 
+UTC = timezone.utc  # noqa: UP017 - Python 3.10 compatibility
 LOGS = Path("logs")
 
 

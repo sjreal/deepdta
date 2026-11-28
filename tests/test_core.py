@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from deepdta.cache_identity import (
@@ -16,7 +17,10 @@ from deepdta.cache_identity import (
 from deepdta.conditional_data import DeepDTAGenPairDataset
 from deepdta.deepdtagen_generation import DeepDTAGenGenerative, DeepDTAGenTokenizer
 from deepdta.generation_metrics import canonicalize, generation_metrics
+from deepdta.graphdta_data import load_graphdta_data
+from deepdta.metrics import concordance_index
 from deepdta.pretrain_data import SMILESDataset
+from train_deepdta_seeds import concordance_index_fast
 
 
 class TokenizerAndLossTests(unittest.TestCase):
@@ -97,6 +101,31 @@ class CacheIdentityTests(unittest.TestCase):
             csv_path.write_text("smiles\nCCN\nCCO\n")
             with self.assertRaisesRegex(ValueError, "Stale or incompatible cache"):
                 SMILESDataset(csv_path, tokenizer, cache_path)
+
+
+class AffinityProtocolTests(unittest.TestCase):
+    def test_fast_concordance_matches_reference(self) -> None:
+        rng = np.random.default_rng(11)
+        y_true = rng.integers(0, 5, size=100).astype(float)
+        y_pred = rng.integers(0, 6, size=100).astype(float)
+        self.assertAlmostEqual(concordance_index_fast(y_true, y_pred), concordance_index(y_true, y_pred), places=12)
+
+    @unittest.skipUnless(Path("data/kiba/Y").exists(), "KIBA data not staged")
+    def test_kiba_sixfold_partitions_are_disjoint_and_complete(self) -> None:
+        seen = set()
+        total = 0
+        for fold_index in range(6):
+            data = load_graphdta_data("data/kiba", seed=42, fold_index=fold_index, num_folds=6)
+            test_pairs = set(zip(data["test"][0].tolist(), data["test"][1].tolist()))
+            self.assertFalse(seen & test_pairs)
+            seen |= test_pairs
+            total += len(test_pairs)
+            train_pairs = set(zip(data["train"][0].tolist(), data["train"][1].tolist()))
+            val_pairs = set(zip(data["val"][0].tolist(), data["val"][1].tolist()))
+            self.assertFalse(train_pairs & val_pairs)
+            self.assertFalse(test_pairs & train_pairs)
+            self.assertFalse(test_pairs & val_pairs)
+        self.assertEqual(total, len(seen))
 
 
 class GenerationMetricTests(unittest.TestCase):

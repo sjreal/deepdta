@@ -24,6 +24,7 @@ from deepdta.metrics import concordance_index, rmse
 from train_davis import RunLogger
 
 LOGS = Path("logs")
+UTC = timezone.utc  # noqa: UP017 - Python 3.10 compatibility
 
 
 def query_gpu_stats() -> list[dict]:
@@ -43,7 +44,7 @@ def query_gpu_stats() -> list[dict]:
 
 def log_gpu_stats(logger: RunLogger, rows: list[dict], elapsed_s: float) -> None:
     with (logger.dir / "gpu.jsonl").open("a") as handle:
-        handle.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), "elapsed_s": round(elapsed_s, 2), "devices": rows}) + "\n")
+        handle.write(json.dumps({"ts": datetime.now(UTC).isoformat(timespec="milliseconds"), "elapsed_s": round(elapsed_s, 2), "devices": rows}) + "\n")
 
 
 def underlying(model: nn.Module) -> nn.Module:
@@ -118,6 +119,8 @@ def main() -> None:
     parser.add_argument("--min-delta", type=float, default=0.002)
     parser.add_argument("--checkpoint-every", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--fold-index", type=int, default=None)
+    parser.add_argument("--num-folds", type=int, default=6)
     parser.add_argument("--device", default=None)
     parser.add_argument("--run-dir", type=Path, default=None)
     parser.add_argument("--resume", action="store_true")
@@ -136,16 +139,17 @@ def main() -> None:
         candidates = [path for path in LOGS.glob("*graphdta*") if (path / "latest.pt").exists()]
         if not candidates:
             raise FileNotFoundError("No resumable GraphDTA run found")
-        run_dir = sorted(candidates)[-1]
+        run_dir = max(candidates)
         fresh = False
     else:
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        run_dir = LOGS / f"{stamp}-graphdta-{Path(args.data_dir).name}"
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+        fold_suffix = f"-fold{args.fold_index + 1}" if args.fold_index is not None else ""
+        run_dir = LOGS / f"{stamp}-graphdta-{Path(args.data_dir).name}{fold_suffix}"
         fresh = True
 
     ckpt = torch.load(run_dir / "latest.pt", map_location="cpu", weights_only=False) if not fresh else None
     if ckpt is not None:
-        for key in ("fraction", "val_fraction", "batch_size", "lr", "weight_decay", "dropout", "patience", "min_delta", "seed"):
+        for key in ("fraction", "val_fraction", "batch_size", "lr", "weight_decay", "dropout", "patience", "min_delta", "seed", "fold_index", "num_folds"):
             saved = ckpt["config"][key]
             if getattr(args, key) != saved:
                 print(f"restoring {key}={saved} from checkpoint")
@@ -157,7 +161,7 @@ def main() -> None:
     if device.type == "cuda":
         torch.cuda.manual_seed_all(args.seed)
 
-    data = load_graphdta_data(args.data_dir, args.fraction, args.val_fraction, args.seed, args.log_transform)
+    data = load_graphdta_data(args.data_dir, args.fraction, args.val_fraction, args.seed, args.log_transform, args.fold_index, args.num_folds)
     train_data = GraphDTAPairDataset(data, "train")
     val_data = GraphDTAPairDataset(data, "val")
     test_data = GraphDTAPairDataset(data, "test")
@@ -214,6 +218,8 @@ def main() -> None:
         "min_delta": args.min_delta,
         "checkpoint_every": args.checkpoint_every,
         "seed": args.seed,
+        "fold_index": args.fold_index,
+        "num_folds": args.num_folds if args.fold_index is not None else None,
         "log_transform": args.log_transform,
         "parameters": sum(p.numel() for p in model.parameters()),
         "train_pairs": len(train_data),
@@ -261,6 +267,8 @@ def main() -> None:
                 with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
                     out = model(x, edge_index, batch, target).float().squeeze(1)
                     loss = loss_fn(out, y)
+                if not torch.isfinite(loss).item():
+                    raise FloatingPointError(f"Non-finite GraphDTA loss at epoch {epoch} step {step}")
                 scaler.scale(loss).backward()
                 scaler.unscale_(opt)
                 grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -285,6 +293,10 @@ def main() -> None:
                     forward_devices=devices, samples_seen=samples_seen,
                     elapsed_s=round(time.perf_counter() - started_at, 2),
                 )
+                if global_step % 25 == 0:
+                    rows = query_gpu_stats()
+                    gpu_samples.extend(rows)
+                    log_gpu_stats(logger, rows, time.perf_counter() - started_at)
 
             train_loss = epoch_loss / n_seen
             val_loss, val_rmse, val_ci, _, _, val_devices = evaluate(model, val_data, device, args.batch_size, use_amp)
@@ -364,9 +376,7 @@ def main() -> None:
         logger.session(event="complete", last_epoch=completed_epoch, test_ci=test_ci, test_rmse=test_rmse)
         print(summary, flush=True)
     except BaseException as exc:
-        if completed_epoch > 0:
-            save_checkpoint(run_dir / "latest.pt", model, opt, scheduler, scaler, **checkpoint_state())
-        (run_dir / "error.json").write_text(json.dumps({"error": str(exc), "ts": datetime.now(timezone.utc).isoformat()}, indent=2) + "\n")
+        (run_dir / "error.json").write_text(json.dumps({"error": str(exc), "ts": datetime.now(UTC).isoformat()}, indent=2) + "\n")
         logger.session(event="error", error=str(exc), last_epoch=completed_epoch)
         raise
     finally:

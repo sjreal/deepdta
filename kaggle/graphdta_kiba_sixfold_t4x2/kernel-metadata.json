@@ -1,0 +1,17 @@
+{
+  "id": "siddharthjainreal/graphdta-kiba-sixfold-t4x2",
+  "title": "GraphDTA KIBA Sixfold T4x2",
+  "code_file": "run_sixfold.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-kiba-graphdta"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

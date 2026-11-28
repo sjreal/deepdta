@@ -1,0 +1,17 @@
+{
+  "id": "siddharthjainreal/deepdtagen-pretrain-corrected-t4x2",
+  "title": "DeepDTAGen Corrected Pretrain T4x2",
+  "code_file": "run_pretrain.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-chembl50k"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

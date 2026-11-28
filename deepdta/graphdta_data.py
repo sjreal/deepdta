@@ -54,29 +54,41 @@ def smile_to_graph(smiles: str) -> GraphDTAGraph:
     return GraphDTAGraph(x=x, edge_index=edge_index)
 
 
-def load_graphdta_data(data_dir: str | Path, fraction: float = 1.0, val_fraction: float = 0.10, seed: int = 42, log_transform: bool = True) -> dict:
+def load_graphdta_data(data_dir: str | Path, fraction: float = 1.0, val_fraction: float = 0.10, seed: int = 42, log_transform: bool = True, fold_index: int | None = None, num_folds: int = 6) -> dict:
     data_dir = Path(data_dir)
     proteins = json.loads((data_dir / "proteins.txt").read_text())
     ligands = json.loads((data_dir / "ligands_can.txt").read_text())
     Y = pickle.loads((data_dir / "Y").read_bytes(), encoding="latin1")
     Y = np.asarray(Y, dtype=np.float64)
     if log_transform:
-        Y = 9.0 - np.log10(Y)
+        with np.errstate(divide="ignore"):
+            Y = 9.0 - np.log10(Y)
 
     protein_names = list(proteins)
     drug_ids = list(ligands)
     smiles = [ligands[drug_id] for drug_id in drug_ids]
     sequences = [proteins[name] for name in protein_names]
     rows, cols = np.where(~np.isnan(Y))
-    train_folds = json.loads((data_dir / "folds" / "train_fold_setting1.txt").read_text())
-    test_indices = json.loads((data_dir / "folds" / "test_fold_setting1.txt").read_text())
-    pool = np.array([index for fold in train_folds for index in fold])
-
-    rng = np.random.default_rng(seed)
-    sampled = rng.choice(pool, size=int(len(pool) * fraction), replace=False)
-    n_val = int(len(sampled) * val_fraction)
-    val_sel = rng.choice(len(sampled), size=n_val, replace=False)
-    train_sel = np.setdiff1d(np.arange(len(sampled)), val_sel)
+    if fold_index is not None:
+        if num_folds < 2 or not 0 <= fold_index < num_folds:
+            raise ValueError("fold_index must be in [0, num_folds)")
+        permutation = np.random.default_rng(seed).permutation(len(rows))
+        test_indices = permutation[fold_index::num_folds]
+        pool = np.setdiff1d(permutation, test_indices, assume_unique=True)
+        split_rng = np.random.default_rng(seed + 1)
+        sampled = split_rng.choice(pool, size=int(len(pool) * fraction), replace=False)
+        n_val = int(len(sampled) * val_fraction)
+        val_sel = split_rng.choice(len(sampled), size=n_val, replace=False)
+        train_sel = np.setdiff1d(np.arange(len(sampled)), val_sel)
+    else:
+        train_folds = json.loads((data_dir / "folds" / "train_fold_setting1.txt").read_text())
+        test_indices = json.loads((data_dir / "folds" / "test_fold_setting1.txt").read_text())
+        pool = np.array([index for fold in train_folds for index in fold])
+        rng = np.random.default_rng(seed)
+        sampled = rng.choice(pool, size=int(len(pool) * fraction), replace=False)
+        n_val = int(len(sampled) * val_fraction)
+        val_sel = rng.choice(len(sampled), size=n_val, replace=False)
+        train_sel = np.setdiff1d(np.arange(len(sampled)), val_sel)
 
     def pairs(indices: np.ndarray):
         return rows[indices], cols[indices]
@@ -90,6 +102,8 @@ def load_graphdta_data(data_dir: str | Path, fraction: float = 1.0, val_fraction
         "train": pairs(sampled[train_sel]),
         "val": pairs(sampled[val_sel]),
         "test": pairs(np.asarray(test_indices)),
+        "fold_index": fold_index,
+        "num_folds": num_folds if fold_index is not None else None,
     }
 
 
@@ -99,13 +113,13 @@ class GraphDTAPairDataset:
     def __init__(self, data: dict, split: str) -> None:
         self.data = data
         self.d_idx, self.p_idx = data[split]
-        self.graphs = {smiles: smile_to_graph(smiles) for smiles in set(data["smiles"][i] for i in self.d_idx)}
-        self.proteins = {sequence: encode_protein(sequence) for sequence in set(data["sequences"][i] for i in self.p_idx)}
+        self.graphs = {smiles: smile_to_graph(smiles) for smiles in {data["smiles"][i] for i in self.d_idx}}
+        self.proteins = {sequence: encode_protein(sequence) for sequence in {data["sequences"][i] for i in self.p_idx}}
 
     def __len__(self) -> int:
         return len(self.d_idx)
 
-    def subset(self, indices: np.ndarray) -> "GraphDTAPairDataset":
+    def subset(self, indices: np.ndarray) -> GraphDTAPairDataset:
         selected = GraphDTAPairDataset.__new__(GraphDTAPairDataset)
         selected.data = self.data
         selected.d_idx = self.d_idx[indices]

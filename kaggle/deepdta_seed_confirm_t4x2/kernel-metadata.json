@@ -1,0 +1,17 @@
+{
+  "id": "siddharthjainreal/deepdta-seed-confirm-t4x2",
+  "title": "DeepDTA Seed Confirmation T4x2",
+  "code_file": "run_seeds.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": false,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-davis"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
