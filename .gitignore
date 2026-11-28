@@ -32,6 +32,9 @@ kaggle/pretrain_output/
 kaggle/pretrain_extend_output/
 kaggle/kiba_output/
 kaggle/kiba_benchmark_output/
+kaggle/pretrain_corrected_output/
+kaggle/graphdta_kiba_output/
+kaggle/deepdta_seed_output/
 
 # Large pretraining and fine-tuning checkpoint staging
 data/deepdtagen_pretrain_checkpoint/
