@@ -192,7 +192,7 @@ def main() -> None:
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     torch.cuda.manual_seed_all(args.seed)
-    data = load_davis(1.0, 0.10, args.seed)
+    data = load_davis(1.0, 0.10, args.seed, args.data_dir)
     data["prots_gpu"] = data["prots"].cuda(0)
     data["drugs_gpu"] = data["drugs"].cuda(0)
     data["Y_gpu"] = torch.from_numpy(data["Y"]).float().cuda(0)

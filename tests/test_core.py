@@ -21,6 +21,7 @@ from deepdta.generation_metrics import canonicalize, generation_metrics
 from deepdta.graphdta_data import load_graphdta_data
 from deepdta.metrics import concordance_index
 from deepdta.pretrain_data import SMILESDataset
+from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
 
 
@@ -110,6 +111,13 @@ class AffinityProtocolTests(unittest.TestCase):
         y_true = rng.integers(0, 5, size=100).astype(float)
         y_pred = rng.integers(0, 6, size=100).astype(float)
         self.assertAlmostEqual(concordance_index_fast(y_true, y_pred), concordance_index(y_true, y_pred), places=12)
+
+    @unittest.skipUnless(Path("data/davis/Y").exists(), "Davis data not staged")
+    def test_davis_loader_honors_data_dir(self) -> None:
+        data = load_davis(1.0, 0.10, 42, Path("data/davis"))
+        self.assertEqual(len(data["train"][0]), 22542)
+        self.assertEqual(len(data["val"][0]), 2504)
+        self.assertEqual(len(data["test"][0]), 5010)
 
     @unittest.skipUnless(Path("data/kiba/Y").exists(), "KIBA data not staged")
     def test_kiba_sixfold_partitions_are_disjoint_and_complete(self) -> None:

@@ -110,11 +110,12 @@ def find_latest_run(root: Path = LOGS) -> Path:
 # --------------------------------------------------------------------------- #
 # Data
 # --------------------------------------------------------------------------- #
-def load_davis(fraction: float, val_fraction: float, seed: int) -> dict:
+def load_davis(fraction: float, val_fraction: float, seed: int, data_dir: str | Path = DATA) -> dict:
     """Encode the dataset and build (drug_idx, protein_idx) index pairs."""
-    proteins = json.loads((DATA / "proteins.txt").read_text())
-    ligands = json.loads((DATA / "ligands_can.txt").read_text())
-    Y = pickle.loads((DATA / "Y").read_bytes(), encoding="latin1")
+    data_dir = Path(data_dir)
+    proteins = json.loads((data_dir / "proteins.txt").read_text())
+    ligands = json.loads((data_dir / "ligands_can.txt").read_text())
+    Y = pickle.loads((data_dir / "Y").read_bytes(), encoding="latin1")
     # Y stores raw Kd in nM; DeepDTA trains on pKd = -log10(Kd / 1e9).
     Y = 9.0 - np.log10(Y)  # NaN (unmeasured pairs) is preserved
 
@@ -126,8 +127,8 @@ def load_davis(fraction: float, val_fraction: float, seed: int) -> dict:
 
     row_inds, col_inds = np.where(~np.isnan(Y))
 
-    train_folds = json.loads((DATA / "folds" / "train_fold_setting1.txt").read_text())
-    test_inds = json.loads((DATA / "folds" / "test_fold_setting1.txt").read_text())
+    train_folds = json.loads((data_dir / "folds" / "train_fold_setting1.txt").read_text())
+    test_inds = json.loads((data_dir / "folds" / "test_fold_setting1.txt").read_text())
     pool_inds = np.array([i for fold in train_folds for i in fold])
 
     rng = np.random.default_rng(seed)
