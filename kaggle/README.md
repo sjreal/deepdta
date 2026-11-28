@@ -147,6 +147,16 @@ discarded and restarted after a reduction bug was found. See
 `kaggle/KIBA_CONDITIONAL_RESULTS.md` for the completed pilot, and
 `docs/GENERATION_BENCHMARK.md` for the later group-held-out benchmark.
 
+## GraphDTA KIBA six-fold
+
+`kaggle/graphdta_kiba_sixfold_t4x2/` trains six deterministic KIBA folds with
+the Davis-selected configuration and aggregates out-of-fold predictions. All
+68,607 logged steps used both GPUs with finite losses. The corrected aggregate
+covers 118,253 pairs: MSE 0.005118, RMSE 0.071541, CI 0.532867. The near-chance
+CI indicates weak pair-level ranking. Outputs are in
+`kaggle/graphdta_kiba_output/`; details are in
+`kaggle/GRAPH_DTA_KIBA_SIXFOLD_RESULTS.md`.
+
 ## Group-held-out generation benchmark
 
 `kaggle/deepdtagen_kiba_benchmark_t4x2/` trains separate target-held-out and

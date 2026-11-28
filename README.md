@@ -189,6 +189,10 @@ The Kaggle ASHA run selected LR `1e-4`, batch 128, weight decay `1e-4`, and
 dropout `0.1`, reaching test CI **0.8651** and RMSE **0.5395** on Davis.
 
 See `kaggle/GRAPH_DTA_RESULTS.md` for trial details and GPU verification.
+A deterministic KIBA six-fold evaluation is also complete: out-of-fold MSE
+0.005118, RMSE 0.071541, and CI **0.532867** over 118,253 pairs. The near-chance
+CI indicates weak pair-level ranking despite low MSE. See
+`kaggle/GRAPH_DTA_KIBA_SIXFOLD_RESULTS.md`.
 
 ## DeepDTAGen reference affinity model
 
