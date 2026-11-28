@@ -1,0 +1,20 @@
+{
+  "id": "siddharthjainreal/deepdtagen-kiba-generation-benchmark-t4x2",
+  "title": "DeepDTAGen KIBA Generation Benchmark T4x2",
+  "code_file": "run_benchmarks.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-pretrain30-model",
+    "siddharthjainreal/deepdta-kiba-generation-splits",
+    "siddharthjainreal/deepdta-kiba-affinity-scorer",
+    "siddharthjainreal/deepdta-kiba-target-heldout-checkpoint"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

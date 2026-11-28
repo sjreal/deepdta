@@ -1,0 +1,17 @@
+{
+  "id": "siddharthjainreal/deepdtagen-pretrain-asha-t4x2",
+  "title": "DeepDTAGen Pretrain ASHA T4x2",
+  "code_file": "tune_pretrain.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-chembl50k"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

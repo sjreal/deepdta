@@ -1,0 +1,42 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+.venv-deepdtagen/
+
+# Downloaded reference archives and datasets
+data/
+logs/
+references/
+pretrained/
+kaggle/pulled/
+kaggle/*_dataset/
+
+# Duplicate SA score archive; the .bin copy is the canonical packaged asset
+deepdta/data/fpscores.pkl.gz
+
+# Local tool caches
+.ruff_cache/
+
+# Downloaded Kaggle kernel outputs
+kaggle/output/
+kaggle/tuning_output/
+kaggle/graphdta_output/
+kaggle/pretrain_output/
+kaggle/pretrain_extend_output/
+kaggle/kiba_output/
+kaggle/kiba_benchmark_output/
+
+# Large pretraining and fine-tuning checkpoint staging
+data/deepdtagen_pretrain_checkpoint/
+data/deepdtagen_pretrain30_model/
+kaggle/pretrain_checkpoint_dataset/latest.pt
+kaggle/pretrain30_model_dataset/model.pt
+kaggle/kiba_affinity_dataset/deepdtagen_model_kiba.pth
+kaggle/kiba_target_checkpoint_dataset/target_heldout_best.pt

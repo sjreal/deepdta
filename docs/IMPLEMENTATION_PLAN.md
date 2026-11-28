@@ -1,0 +1,157 @@
+# DeepDTA / GraphDTA / DeepDTAGen implementation plan
+
+## Objective
+
+Extend the project into a reproducible three-model platform:
+
+1. Finalize the tuned DeepDTA affinity baseline.
+2. Implement GraphDTA affinity prediction.
+3. Port DeepDTAGen affinity prediction and target-conditioned molecule generation.
+4. Provide an unconditional generation baseline.
+5. Pretrain the generator on a curated molecular corpus before Davis/KIBA fine-tuning.
+
+## Fixed decisions
+
+- Davis remains the primary affinity comparison dataset.
+- KIBA is the secondary affinity benchmark and primary generation dataset.
+- BindingDB and docking are deferred.
+- Target-conditioned generation is primary; unconditional generation is the baseline.
+- Use official DeepDTAGen code and pretrained weights first.
+- Use validation-only model selection and evaluate test checkpoints once.
+- Use ASHA under the reduced GPU budget; do not use BOHB for the pilot.
+- Use strict early stopping: `min_delta=0.002`, patience 8.
+
+## Datasets
+
+| Purpose | Dataset | Planned size/split |
+|---|---|---|
+| Primary affinity | Davis | 22,542 train / 2,504 validation / 5,010 test |
+| Secondary affinity | KIBA | GraphDTA six-fold protocol |
+| Generator pretraining | ChEMBL | 50k curated molecules |
+| Pretraining tuning | ChEMBL | 25k subset |
+| Generation fine-tuning pilot | KIBA | 50k interactions or 80-100 targets |
+| Generation benchmark | KIBA | Target-held-out and drug-held-out 80:20 |
+| Optional expansion | BindingDB | Deferred |
+
+## Shared infrastructure
+
+- `uv` Python environments.
+- RDKit molecular validation and graph featurization.
+- Fixed configuration files and seeds.
+- Per-step, per-epoch, session, and GPU JSONL logs.
+- Portable `best.pt` and resumable `latest.pt`.
+- Dual-T4 verification before training.
+- Common affinity and generation metrics.
+- One chart per notebook cell.
+
+## Phase 0 - Official DeepDTAGen reproduction
+
+- Clone `github.com/CSUBioGroup/DeepDTAGen`.
+- Retrieve Figshare article `28760288` assets.
+- Run official Davis and KIBA checkpoints.
+- Document graph features, MTS, Gated-CNN, VAE, Transformer decoder, and FetterGrad.
+- Acceptance: metrics approach the paper (Davis CI about 0.890/MSE 0.214; KIBA CI about 0.897/MSE 0.146).
+- Tuning: LR range test only.
+- Estimate: 1-2 engineering days; 0.5-1 GPU hour.
+
+## Phase 1 - Finalize DeepDTA
+
+- Confirm selected configuration with seeds 42, 123, and 456.
+- Selected config: LR `1e-4`, batch 128, weight decay `1e-5`, AdamW, dropout 0.1.
+- Optionally test binder-weighted MSE with a small ASHA search.
+- Save canonical checkpoint and model card.
+- Estimate: 1-2 engineering days; 1-2 GPU hours.
+
+## Phase 2 - GraphDTA
+
+- Build and cache RDKit graphs for Davis and KIBA.
+- Implement GIN drug encoder, CNN protein encoder, attention fusion, and affinity head.
+- Train on Davis and KIBA.
+- ASHA: 8 configurations, rungs 8/20/40 epochs, promote 3 then 1.
+- Search GIN layers, hidden size, dropout, LR, batch size, and weight decay.
+- Estimate: 3-5 engineering days; 2-4 GPU hours.
+
+## Phase 3 - DeepDTAGen affinity port
+
+Implement the paper architecture:
+
+- ASCII protein encoding and Gated-CNN.
+- RDKit graph encoder with comprehensive atom features.
+- Variational latent representation and PMVO/AMVO outputs.
+- Affinity prediction head.
+- MTS representation and Transformer decoder.
+- Multitask losses and FetterGrad gradient alignment.
+
+ASHA: 6 configurations, rungs 8/20/35 epochs, promote 2 then 1. Start from official/paper hyperparameters and search only LR, batch size, dropout, affinity-loss weight, and FetterGrad strength.
+
+Estimate: 5-8 engineering days; 1-3 GPU hours.
+
+## Phase 4 - ChEMBL pretraining
+
+Status: 50k corpus, ASHA, and resumed epoch-30 run completed. Validation loss fell from 0.525422 to 0.203913, but standalone validity remained 5/256. The checkpoint is labeled legacy because it predates the global dual-GPU reduction correction. See `kaggle/PRETRAIN_RESULTS.md`.
+
+- Curate 50k valid, diverse, drug-like molecules.
+- Use 25k for tuning.
+- Filter salts, duplicates, disconnected structures, and extreme compositions.
+- Maximum SMILES length 120 for the pilot.
+- Pretrain graph encoder, VAE latent space, and Transformer decoder without target/affinity conditioning.
+- Use randomized SMILES augmentation.
+- ASHA: 6 configurations on 25k, rungs 1/2/5 epochs; train the winner on 50k for 8 epochs.
+- Search LR, batch size, latent dimension, KL weight, and dropout.
+- Estimate: 2-3 engineering days; 0.5-2 GPU hours.
+
+## Phase 5 - Target-conditioned fine-tuning
+
+Status: corrected reduced-budget pilot completed. Six configurations were tested through 1/2/5-epoch rungs, followed by an 8-epoch full 45k run. The selected model reached validation MSE 0.577705 and one-time test CI 0.671000 / MSE 0.591896. Conditional diagnostic validity was 75%. See `kaggle/KIBA_CONDITIONAL_RESULTS.md`.
+
+Original plan:
+- Initialize from ChEMBL pretraining.
+- Add Gated-CNN target encoder, affinity predictor, target cross-attention, and FetterGrad.
+- Fine-tune on 50k KIBA interactions or 80-100 diverse targets.
+- Freeze graph/target encoders for 10 epochs, then unfreeze the winner for 10 more.
+- ASHA: 6 configurations, rungs 5/12/25 epochs, promote 2 then 1.
+- Search LR, batch size, generation/affinity/KL weights, target dropout, and FetterGrad strength.
+- Generate validation samples every 5 epochs.
+- Estimate: 4-6 engineering days; 2-5 GPU hours.
+
+## Phase 6 - Generation benchmark
+
+Status: complete. Separate target-held-out and drug-held-out models were selected on disjoint validation partitions and evaluated once. Conditional validity was 41.02% and 79.69%, versus 1.95% and 8.20% unconditional. Drug-held-out conditional novelty was 10.00%, indicating substantial fit-chemistry reconstruction. See `kaggle/GENERATION_BENCHMARK_RESULTS.md`.
+
+- Target-held-out and drug-held-out KIBA 80:20 splits.
+- Compare unconditional, target-conditioned, and official DeepDTAGen where compatible.
+- Report validity, uniqueness, novelty, diversity, QED, SA, Lipinski compliance, Tanimoto similarity, and frozen-model affinity scores.
+- Report novelty against training only and against training plus benchmark molecules.
+- No test-set tuning.
+- Estimate: 2-3 engineering days; 1-2 GPU hours.
+
+## Phase 7 - CLI, notebooks, documentation
+
+Status: affinity and generation scripts, full metric CSVs, executed
+one-chart-per-cell notebooks, model cards, and reproduction documentation are
+complete. A unified CLI with target IDs, decoding temperature, filters, and
+reranking remains future work.
+
+- Affinity CLI for DeepDTA, GraphDTA, and DeepDTAGen.
+- Generation CLI with target sequence/ID, conditioning mode, sample count, temperature, filters, and reranking.
+- Generated CSV with validity, novelty, QED, SA, and affinity scores.
+- Separate tuning/generation charts in notebook cells.
+- Model cards and reproduction instructions.
+- Estimate: 2-3 engineering days; 0.5-1 GPU hour.
+
+## Totals
+
+- Engineering: 20-32 working days.
+- Kaggle GPU: 9-20 hours.
+- Full-time elapsed: 5-7 weeks with buffer.
+- Part-time elapsed: 8-12 weeks.
+
+## Scale-up rules
+
+Only expand after a successful pilot:
+
+- Poor validity: increase corpus size or pretraining epochs.
+- No target enrichment: fix conditioning before adding data.
+- Poor novelty: increase corpus/scaffold diversity or adjust decoding.
+- Poor affinity: unfreeze more layers or use more KIBA interactions.
+- Promising results: expand ChEMBL to 250k, use all KIBA interactions, run all six folds, consider BindingDB/docking, and replace ASHA with BOHB.

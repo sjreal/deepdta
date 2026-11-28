@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+
+import torch
+
+from deepdta.cache_identity import (
+    atomic_torch_save,
+    file_sha256,
+    tokenizer_fingerprint,
+    values_sha256,
+)
+from deepdta.conditional_data import DeepDTAGenPairDataset
+from deepdta.deepdtagen_generation import DeepDTAGenGenerative, DeepDTAGenTokenizer
+from deepdta.generation_metrics import canonicalize, generation_metrics
+from deepdta.pretrain_data import SMILESDataset
+
+
+class TokenizerAndLossTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tokenizer = DeepDTAGenTokenizer(["C", "N", "O", "c", "n", "o", "1", "2", "(", ")", "=", "#", "[nH]"])
+        self.model = DeepDTAGenGenerative(self.tokenizer)
+
+    def test_unknown_token_uses_unk(self) -> None:
+        tokens = self.tokenizer.parse("C[Xe]")
+        self.assertEqual(tokens[2], self.tokenizer.s2i["<unk>"])
+
+    def test_language_model_stats_are_chunk_invariant(self) -> None:
+        torch.manual_seed(7)
+        logits = torch.randn(4, 6, len(self.tokenizer), requires_grad=True)
+        targets = torch.tensor(
+            [
+                [0, 32, 33, 1, 2, 2],
+                [0, 32, 1, 2, 2, 2],
+                [0, 32, 5, 33, 1, 2],
+                [0, 32, 33, 34, 1, 2],
+            ]
+        )
+        full = self.model._language_model_stats(logits, targets)
+        parts = [self.model._language_model_stats(logits[index : index + 2], targets[index : index + 2]) for index in (0, 2)]
+        for full_value, chunk_values in zip(full, zip(*parts)):
+            self.assertTrue(torch.allclose(full_value, sum(chunk_values), atol=1e-6))
+        expected_count = ((targets[:, 1:] != self.tokenizer.s2i["<pad>"]) & (targets[:, 1:] != self.tokenizer.s2i["<unk>"])).sum()
+        self.assertEqual(int(full[1]), int(expected_count))
+        self.assertTrue(torch.isfinite(full[0]))
+
+
+class CacheIdentityTests(unittest.TestCase):
+    def test_atomic_save_and_hashes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nested" / "cache.pt"
+            atomic_torch_save({"value": torch.tensor([1.0])}, path)
+            self.assertTrue(path.exists())
+            self.assertFalse(path.with_suffix(".pt.tmp").exists())
+            payload = torch.load(path, map_location="cpu", weights_only=False)
+            self.assertEqual(payload["value"].item(), 1.0)
+            self.assertEqual(len(file_sha256(path)), 64)
+            self.assertEqual(len(values_sha256(["a", "b", "a"])), 64)
+
+    def test_conditional_cache_rejects_same_length_csv_change(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            csv_path = root / "pairs.csv"
+            cache_path = root / "cache.pt"
+            fields = ["compound_iso_smiles", "target_smiles", "target_sequence", "affinity"]
+            rows = [
+                {"compound_iso_smiles": "CCO", "target_smiles": "CCO", "target_sequence": "ACD", "affinity": "6.0"},
+                {"compound_iso_smiles": "CCN", "target_smiles": "CCN", "target_sequence": "ACD", "affinity": "7.0"},
+            ]
+            with csv_path.open("w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+                writer.writerows(rows)
+            tokenizer = DeepDTAGenTokenizer(["C", "N", "O", "1", "(", ")", "="])
+            DeepDTAGenPairDataset(csv_path, tokenizer, cache_path)
+            rows[0]["affinity"] = "9.0"
+            with csv_path.open("w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields)
+                writer.writeheader()
+                writer.writerows(rows)
+            with self.assertRaisesRegex(ValueError, "Stale or incompatible cache"):
+                DeepDTAGenPairDataset(csv_path, tokenizer, cache_path)
+
+    def test_pretraining_cache_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            csv_path = root / "smiles.csv"
+            cache_path = root / "cache.pt"
+            csv_path.write_text("smiles\nCCO\nCCN\n")
+            tokenizer = DeepDTAGenTokenizer(["C", "N", "O"])
+            dataset = SMILESDataset(csv_path, tokenizer, cache_path)
+            self.assertEqual(len(dataset), 2)
+            self.assertEqual(dataset.tokenizer_sha256, tokenizer_fingerprint(tokenizer))
+            csv_path.write_text("smiles\nCCN\nCCO\n")
+            with self.assertRaisesRegex(ValueError, "Stale or incompatible cache"):
+                SMILESDataset(csv_path, tokenizer, cache_path)
+
+
+class GenerationMetricTests(unittest.TestCase):
+    def test_empty_smiles_is_invalid(self) -> None:
+        text, mol = canonicalize("")
+        self.assertEqual(text, "")
+        self.assertIsNone(mol)
+
+    def test_novelty_uses_fit_plus_benchmark_union(self) -> None:
+        metrics, _ = generation_metrics(["CCO", "CCN", "bad"], ["CCO"], ["CCN"], ["CCO"])
+        self.assertEqual(metrics["valid"], 2)
+        self.assertEqual(metrics["novelty"], 0.5)
+        self.assertEqual(metrics["novelty_against_benchmark"], 0.0)
+        self.assertEqual(metrics["diversity_molecules"], 2)
+
+    def test_all_invalid_has_zero_novelty_and_finite_validity(self) -> None:
+        metrics, _ = generation_metrics(["", "bad"], ["CCO"], ["CCN"], ["CCO"])
+        self.assertEqual(metrics["validity"], 0.0)
+        self.assertEqual(metrics["novelty"], 0.0)
+        self.assertEqual(metrics["valid_unique"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

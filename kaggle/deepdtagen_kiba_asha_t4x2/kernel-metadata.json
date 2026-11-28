@@ -1,0 +1,18 @@
+{
+  "id": "siddharthjainreal/deepdtagen-kiba-conditional-asha-t4x2",
+  "title": "DeepDTAGen KIBA Conditional ASHA T4x2",
+  "code_file": "tune_kiba.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-kiba-pilot",
+    "siddharthjainreal/deepdta-pretrain30-model"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "siddharthjainreal/graphdta-asha-t4x2",
+  "title": "GraphDTA ASHA T4x2",
+  "code_file": "tune_graphdta.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-davis",
+    "siddharthjainreal/deepdta-code"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

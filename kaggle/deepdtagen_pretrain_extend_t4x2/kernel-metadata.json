@@ -1,0 +1,18 @@
+{
+  "id": "siddharthjainreal/deepdtagen-pretrain-extend-t4x2",
+  "title": "DeepDTAGen Pretrain Extend T4x2",
+  "code_file": "extend_pretrain.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-chembl50k",
+    "siddharthjainreal/deepdta-pretrain-checkpoint"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
