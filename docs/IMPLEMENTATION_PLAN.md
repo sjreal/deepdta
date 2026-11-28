@@ -88,7 +88,7 @@ Estimate: 5-8 engineering days; 1-3 GPU hours.
 
 ## Phase 4 - ChEMBL pretraining
 
-Status: 50k corpus, ASHA, and resumed epoch-30 run completed. Validation loss fell from 0.525422 to 0.203913, but standalone validity remained 5/256. The checkpoint is labeled legacy because it predates the global dual-GPU reduction correction. See `kaggle/PRETRAIN_RESULTS.md`.
+Status: 50k corpus, ASHA, legacy epoch-30 run, and a fresh corrected 30-epoch rerun are complete. The corrected run reduced validation loss to 0.219895 with 18,750/18,750 finite dual-GPU steps and no numerical failures. Standalone validity remained 2/256. See `kaggle/PRETRAIN_CORRECTED_RESULTS.md`.
 
 - Curate 50k valid, diverse, drug-like molecules.
 - Use 25k for tuning.

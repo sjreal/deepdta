@@ -255,7 +255,9 @@ resumed from epoch 8 through epoch 30, reducing validation loss from 0.5254 to
 0.2039. Sampled-SMILES validity remained low (5/256), so the checkpoint is used
 as a reconstruction-pretrained initialization rather than a strong standalone
 generator. It is labeled a legacy artifact because it predates the corrected
-global dual-GPU loss reduction; a full corrected pretraining rerun is pending.
+global dual-GPU loss reduction. A fresh corrected 30-epoch rerun is now complete:
+validation loss **0.219895**, **18,750/18,750** finite dual-GPU steps, and no
+numerical failures. See `kaggle/PRETRAIN_CORRECTED_RESULTS.md`.
 
 ## Target-conditioned KIBA fine-tuning
 

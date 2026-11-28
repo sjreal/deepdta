@@ -69,15 +69,22 @@ The 25k ASHA search selected LR `1e-4`, batch 64, KL weight `0.1`, and zero weig
 
 Longer training improved reconstruction but not standalone generation validity. The epoch-30 checkpoint is used to initialize target-conditioned KIBA fine-tuning; it is not claimed to be a strong unconditional generator. All 21,782 logged initial-plus-extension steps used both T4s and had finite losses.
 
-### Reduction correction and legacy checkpoint
+### Reduction correction and canonical rerun
 
 A later code review found that the original dual-GPU wrapper averaged per-GPU
 LM/KL means by graph count instead of reducing global token/element sums. The
-trainer now returns sums and counts and reduces them globally; unconditional
-smoke tests pass. The archived epoch-30 checkpoint predates this correction and
-is labeled a **legacy pretraining artifact**. A full corrected pretraining rerun
-has not been performed, so the archived metrics describe the legacy run rather
-than an exact reproduction with the corrected trainer.
+trainer now returns sums and counts and reduces them globally, computes VAE
+statistics in fp32, and stops safely on non-finite loss.
+
+A fresh corrected 30-epoch run is complete:
+
+| Run | Best validation loss | Valid sampled SMILES | Numerical failures |
+|---|---:|---:|---:|
+| Corrected epoch 30 | 0.219895 | 2/256 (0.78%) | 0 |
+
+All 18,750 logged steps used both GPUs and had finite losses. This is the
+canonical corrected pretraining artifact. The earlier epoch-30 checkpoint is
+preserved and labeled **legacy**. See `kaggle/PRETRAIN_CORRECTED_RESULTS.md`.
 
 See `kaggle/PRETRAIN_RESULTS.md` for trial-level and GPU details. `deepdtagen_pretrain_results.ipynb` contains the corresponding one-chart-per-cell figures with embedded outputs.
 

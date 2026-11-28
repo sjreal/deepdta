@@ -112,6 +112,12 @@ Private datasets:
 Outputs are downloaded to `kaggle/pretrain_output/` and
 `kaggle/pretrain_extend_output/`. See `kaggle/PRETRAIN_RESULTS.md`.
 
+A fresh corrected 30-epoch run is available in
+`kaggle/deepdtagen_pretrain_corrected_t4x2/`, with outputs in
+`kaggle/pretrain_corrected_output/` and results in
+`kaggle/PRETRAIN_CORRECTED_RESULTS.md`. It used global loss reductions and fp32
+VAE statistics; all 18,750 steps used both GPUs with finite losses.
+
 ## DeepDTAGen conditional KIBA ASHA
 
 `kaggle/deepdtagen_kiba_asha_t4x2/` initializes from the epoch-30 ChEMBL model
