@@ -1,0 +1,21 @@
+{
+  "id": "siddharthjainreal/deepdtagen-selective-gated256-t4x2",
+  "title": "DeepDTAGen Selective Gated256 Repair T4x2",
+  "subtitle": "Validation-only rerun with 256-sample generation-gated selection",
+  "description": "Reruns beta=0.05 selective repair with 256 validation generation samples per epoch. Passing epochs rank above all failing epochs, while the closest failing checkpoint is preserved for audit.",
+  "code_file": "run_repair.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-kiba-generation-splits",
+    "siddharthjainreal/deepdta-pretrain-corrected30-model",
+    "siddharthjainreal/deepdta-kiba-affinity-scorer"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

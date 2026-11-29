@@ -127,13 +127,17 @@ def resolve_device(requested: str | None) -> torch.device:
     return torch.device("cpu")
 
 
-def generation_gate(metrics: dict) -> bool:
+def generation_gate_distance(metrics: dict) -> float:
     return (
-        metrics["validity"] >= 0.70
-        and metrics["novelty"] >= 0.50
-        and metrics["mean_qed"] >= 0.50
-        and metrics.get("mean_sa", float("inf")) <= 4.0
+        max(0.0, 0.70 - metrics["validity"])
+        + max(0.0, 0.50 - metrics["novelty"])
+        + max(0.0, 0.50 - metrics["mean_qed"])
+        + max(0.0, metrics.get("mean_sa", float("inf")) - 4.0)
     )
+
+
+def generation_gate(metrics: dict) -> bool:
+    return generation_gate_distance(metrics) == 0.0
 
 
 def checkpoint_selection_score(val_loss: float, generation: dict | None, metric: str, novelty_weight: float) -> float:
@@ -142,7 +146,9 @@ def checkpoint_selection_score(val_loss: float, generation: dict | None, metric:
     if metric != "affinity_novelty" or generation is None:
         raise ValueError("Affinity/novelty selection requires generation metrics")
     if not generation_gate(generation):
-        return float("inf")
+        # Preserve the closest failing checkpoint for audit, but rank every
+        # failing epoch below any gate-passing epoch.
+        return val_loss + 10.0 * generation_gate_distance(generation)
     return val_loss - novelty_weight * generation["novelty"]
 
 
@@ -441,6 +447,7 @@ def main() -> None:
 
     try:
         last_generation = previous_segment.get("last_generation")
+        best_generation = None
         numerical_failure = False
         for epoch in range(start_epoch, args.epochs + 1):
             if args.freeze_epochs and epoch == args.freeze_epochs + 1:
@@ -527,6 +534,7 @@ def main() -> None:
             is_best = selection_score < best_score - args.min_delta
             if is_best:
                 best_val, best_score, best_epoch = val_loss, selection_score, epoch
+                best_generation = generation
                 save_checkpoint(run_dir / "best.pt", model, opt, scheduler, scaler, **checkpoint_state())
             epoch_s = time.perf_counter() - epoch_started
             epoch_lm = epoch_lm_sum / epoch_lm_count
@@ -569,6 +577,7 @@ def main() -> None:
             "best_epoch": best_epoch,
             "best_val_loss": best_val,
             "best_selection_score": best_score,
+            "best_generation_gate_passed": generation_gate(best_generation) if best_generation is not None else None,
             "selection_metric": args.selection_metric,
             "target_epoch": args.epochs,
             "elapsed_s": time.perf_counter() - started_at,

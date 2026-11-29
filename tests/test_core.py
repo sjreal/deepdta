@@ -265,7 +265,9 @@ class CheckpointSelectionTests(unittest.TestCase):
         self.assertAlmostEqual(score, 0.0408)
         invalid = self.generation(1.0, validity=0.117)
         self.assertFalse(generation_gate(invalid))
-        self.assertTrue(math.isinf(checkpoint_selection_score(0.6812, invalid, "affinity_novelty", 1.0)))
+        failed_score = checkpoint_selection_score(0.6812, invalid, "affinity_novelty", 1.0)
+        self.assertTrue(math.isfinite(failed_score))
+        self.assertGreater(failed_score, score)
         self.assertLess(score, checkpoint_selection_score(0.6747, self.generation(0.5222), "affinity_novelty", 1.0))
 
 
