@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from analyze_target_enrichment import verify_scorer_identity
 from deepdta.deepdtagen import DeepDTAGenAffinity
 from deepdta.deepdtagen_data import encode_protein, smile_to_graph
 
@@ -57,6 +58,8 @@ def main() -> None:
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--fit-dir", type=Path, default=None, help="required for checkpoints carrying held-out split identity")
+    parser.add_argument("--tokenizer", type=Path, default=None)
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
     device = torch.device(args.device or ("mps" if torch.backends.mps.is_available() else "cpu"))
@@ -70,6 +73,11 @@ def main() -> None:
         row["heldout_affinity_score"] = None
     state = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     raw = state.get("model", state)
+    identity = None
+    if state.get("config", {}).get("fit_csv_sha256"):
+        if args.fit_dir is None or args.tokenizer is None:
+            raise ValueError("--fit-dir and --tokenizer are required for a held-out scorer checkpoint")
+        identity = verify_scorer_identity(state, args.fit_dir, args.tokenizer)
     model = DeepDTAGenAffinity()
     model.load_state_dict({key: value for key, value in raw.items() if key.startswith(("encoder.", "cnn.", "fc."))}, strict=True)
     model.to(device).eval()
@@ -82,6 +90,8 @@ def main() -> None:
     summary = summarize(rows)
     summary["checkpoint"] = str(args.checkpoint)
     summary["input"] = str(args.input)
+    summary["scorer_identity_verified"] = identity is not None
+    summary["scorer_identity"] = identity
     args.output.with_suffix(".summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2), flush=True)
 
