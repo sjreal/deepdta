@@ -304,6 +304,13 @@ chemistry. Full results and the numerical audit are in
 `deepdtagen_generation_benchmark_results.ipynb`. The held-out checkpoint card is
 `docs/MODEL_CARD_DEEPDTAGEN_HELDOUT.md`.
 
+## Unified CLI
+
+`deepdta_cli.py` exposes affinity prediction for DeepDTA, GraphDTA, and
+DeepDTAGen plus conditional/unconditional generation with temperature, top-k,
+top-p, QED/SA/Lipinski filters, novelty references, and optional affinity
+reranking. See `docs/CLI.md` for examples.
+
 ## Figures
 
 One chart per image — no multi-panel figures. Two ways to get them:

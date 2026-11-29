@@ -243,7 +243,9 @@ class DeepDTAGenGenerative(nn.Module):
         lm_sum, lm_count = self._language_model_stats(logits, target_seq)
         return lm_sum, lm_count, kl_sum, kl_count
 
-    def _decode(self, memory, memory_mask, random_sample: bool, max_len: int | None, device: torch.device):
+    def _decode(self, memory, memory_mask, random_sample: bool, max_len: int | None, device: torch.device, temperature: float = 1.0, top_k: int | None = None, top_p: float | None = None):
+        if temperature <= 0:
+            raise ValueError("temperature must be positive")
         batch_size = memory.size(1)
         max_len = min(max_len or self.max_len, self.max_len)
         tokens = torch.full((batch_size, max_len), self.pad_value, dtype=torch.long, device=device)
@@ -260,7 +262,25 @@ class DeepDTAGenGenerative(nn.Module):
             logits[:, :32] = float("-inf")
             logits[:, self.eos_value] = reserved_logits[:, self.eos_value]
             if random_sample:
-                next_token = torch.multinomial(torch.softmax(logits, dim=-1), 1).squeeze(1)
+                sampling_logits = logits / temperature
+                if top_k is not None:
+                    if top_k < 1:
+                        raise ValueError("top_k must be at least 1")
+                    topk_values, _ = torch.topk(sampling_logits, min(top_k, sampling_logits.size(-1)), dim=-1)
+                    cutoff = topk_values[:, -1:]
+                    sampling_logits = sampling_logits.masked_fill(sampling_logits < cutoff, float("-inf"))
+                if top_p is not None:
+                    if not 0 < top_p <= 1:
+                        raise ValueError("top_p must be in (0, 1]")
+                    sorted_logits, sorted_indices = torch.sort(sampling_logits, descending=True, dim=-1)
+                    cumulative = torch.softmax(sorted_logits, dim=-1).cumsum(dim=-1)
+                    remove = cumulative > top_p
+                    remove[:, 1:] = remove[:, :-1].clone()
+                    remove[:, 0] = False
+                    sorted_logits = sorted_logits.masked_fill(remove, float("-inf"))
+                    sampling_logits = torch.full_like(sampling_logits, float("-inf"))
+                    sampling_logits.scatter_(1, sorted_indices, sorted_logits)
+                next_token = torch.multinomial(torch.softmax(sampling_logits, dim=-1), 1).squeeze(1)
             else:
                 next_token = torch.argmax(logits, dim=-1)
             next_token = torch.where(finished, torch.full_like(next_token, self.pad_value), next_token)
@@ -279,20 +299,20 @@ class DeepDTAGenGenerative(nn.Module):
         return self.fc(drug_vector, protein_vector)
 
     @torch.no_grad()
-    def generate(self, x, edge_index, batch, num_nodes, target, affinity, random_sample: bool = False, max_len: int | None = None):
+    def generate(self, x, edge_index, batch, num_nodes, target, affinity, random_sample: bool = False, max_len: int | None = None, temperature: float = 1.0, top_k: int | None = None, top_p: float | None = None):
         self.eval()
         _, condition = self.cnn(target, return_condition=True)
         node_sequence, amvo, node_mask, _, _ = self._encode_graph(x, edge_index, batch, num_nodes, affinity, condition)
         memory, memory_mask = self._fuse(amvo, node_mask, node_sequence)
-        return self._decode(memory, memory_mask, random_sample, max_len, x.device)
+        return self._decode(memory, memory_mask, random_sample, max_len, x.device, temperature, top_k, top_p)
 
     @torch.no_grad()
-    def generate_unconditional(self, num_samples: int, device: str | torch.device = "cpu", random_sample: bool = True, max_len: int | None = None):
+    def generate_unconditional(self, num_samples: int, device: str | torch.device = "cpu", random_sample: bool = True, max_len: int | None = None, temperature: float = 1.0, top_k: int | None = None, top_p: float | None = None):
         self.eval()
         latent = torch.randn(1, num_samples, self.hidden_dim, device=device)
         memory = self.dencoder(latent + self.zz_seg_encoding)
         memory_mask = torch.zeros(num_samples, 1, dtype=torch.bool, device=device)
-        return self._decode(memory, memory_mask, random_sample, max_len, torch.device(device))
+        return self._decode(memory, memory_mask, random_sample, max_len, torch.device(device), temperature, top_k, top_p)
 
     @classmethod
     def from_official_checkpoint(cls, tokenizer: DeepDTAGenTokenizer, path: str | Path, device: str | torch.device = "cpu", transformer_dropout: float = 0.1) -> "DeepDTAGenGenerative":

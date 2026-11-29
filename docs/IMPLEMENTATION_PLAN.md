@@ -132,9 +132,10 @@ Status: complete. Separate target-held-out and drug-held-out models were selecte
 ## Phase 7 - CLI, notebooks, documentation
 
 Status: affinity and generation scripts, full metric CSVs, executed
-one-chart-per-cell notebooks, model cards, and reproduction documentation are
-complete. A unified CLI with target IDs, decoding temperature, filters, and
-reranking remains future work.
+one-chart-per-cell notebooks, model cards, reproduction documentation, and a
+unified CLI are complete. The CLI supports target sequence/ID, conditional and
+unconditional generation, temperature/top-k/top-p, QED/SA/Lipinski filters,
+novelty references, and optional affinity reranking. See `docs/CLI.md`.
 
 - Affinity CLI for DeepDTA, GraphDTA, and DeepDTAGen.
 - Generation CLI with target sequence/ID, conditioning mode, sample count, temperature, filters, and reranking.

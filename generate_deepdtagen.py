@@ -43,6 +43,9 @@ def main() -> None:
     parser.add_argument("--num-molecules", type=int, default=10)
     parser.add_argument("--max-len", type=int, default=128)
     parser.add_argument("--random-sample", action="store_true")
+    parser.add_argument("--temperature", type=float, default=1.0)
+    parser.add_argument("--top-k", type=int, default=None)
+    parser.add_argument("--top-p", type=float, default=None)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default=None)
     parser.add_argument("--output", default="generated_molecules.csv")
@@ -68,6 +71,9 @@ def main() -> None:
             affinity,
             random_sample=args.random_sample,
             max_len=args.max_len,
+            temperature=args.temperature,
+            top_k=args.top_k,
+            top_p=args.top_p,
         )
     smiles_outputs = tokenizer.get_text(tokens)
 

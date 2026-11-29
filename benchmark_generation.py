@@ -116,6 +116,9 @@ def main() -> None:
     parser.add_argument("--allow-unguarded", action="store_true")
     parser.add_argument("--affinity-scope", choices=["in_distribution_proxy", "held_out"], default="in_distribution_proxy")
     parser.add_argument("--max-len", type=int, default=120)
+    parser.add_argument("--temperature", type=float, default=1.0)
+    parser.add_argument("--top-k", type=int, default=None)
+    parser.add_argument("--top-p", type=float, default=None)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
@@ -162,14 +165,14 @@ def main() -> None:
                 seeds = [train_smiles[pair_index % len(train_smiles)] for pair_index in selected]
             x, edge_index, batch, num_nodes, target = generation_batch(dataset, selected, seeds, device)
             affinity = torch.full((len(selected),), args.desired_affinity, dtype=torch.float32, device=device)
-            tokens = model.generate(x, edge_index, batch, num_nodes, target, affinity, random_sample=True, max_len=args.max_len)
+            tokens = model.generate(x, edge_index, batch, num_nodes, target, affinity, random_sample=True, max_len=args.max_len, temperature=args.temperature, top_k=args.top_k, top_p=args.top_p)
             generated.extend(tokenizer.get_text(tokens))
             pair_for_sample.extend(selected)
             seed_for_sample.extend(seeds)
     else:
         for start in range(0, total_samples, args.batch_size):
             count = min(args.batch_size, total_samples - start)
-            tokens = model.generate_unconditional(count, device=device, random_sample=True, max_len=args.max_len)
+            tokens = model.generate_unconditional(count, device=device, random_sample=True, max_len=args.max_len, temperature=args.temperature, top_k=args.top_k, top_p=args.top_p)
             generated.extend(tokenizer.get_text(tokens))
             pair_for_sample.extend([int(pair_indices[index % len(pair_indices)]) for index in range(start, start + count)])
             seed_for_sample.extend([""] * count)
@@ -219,6 +222,10 @@ def main() -> None:
         "seed_mode": args.seed_mode if args.conditioning == "conditional" else "none",
         "generator_training_split_guarded": not args.allow_unguarded,
         "affinity_score_scope": args.affinity_scope if not args.skip_affinity else "not_evaluated",
+        "max_len": args.max_len,
+        "temperature": args.temperature,
+        "top_k": args.top_k,
+        "top_p": args.top_p,
         "seed": args.seed,
         "device": str(device),
     })
