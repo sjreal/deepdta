@@ -26,13 +26,13 @@ even though validity and QED failed.
 
 The beta-0.05 run contained a genuinely passing epoch:
 
-| Epoch | Val MSE | Val CI | Validity | Novelty | Mean QED |
-|---:|---:|---:|---:|---:|---:|
-| 1 | 0.681166 | 0.648103 | 11.72% | 100% | 0.466 |
-| 3 | 0.678238 | 0.651527 | **71.09%** | **63.74%** | **0.597** |
-| 4 | 0.674690 | 0.658558 | **73.44%** | **52.22%** | **0.590** |
-| 6 | 0.679813 | 0.658901 | 83.59% | 10.00% | 0.566 |
-| 9 | 0.679413 | 0.661891 | 82.03% | 6.25% | 0.564 |
+| Epoch | Val MSE | Val CI | Validity | Novelty | Mean QED | Mean SA |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.681166 | 0.648103 | 11.72% | 100% | 0.466 | 4.208 |
+| 3 | 0.678238 | 0.651527 | **71.09%** | **63.74%** | **0.597** | **2.649** |
+| 4 | 0.674690 | 0.658558 | **73.44%** | **52.22%** | **0.590** | **2.767** |
+| 6 | 0.679813 | 0.658901 | 83.59% | 10.00% | 0.566 | 2.613 |
+| 9 | 0.679413 | 0.661891 | 82.03% | 6.25% | 0.564 | 2.654 |
 
 Epoch 3 passes the predeclared validity, novelty, and QED gates, but its weights
 were not preserved because the flawed selection score rejected it. Epoch 4 also
