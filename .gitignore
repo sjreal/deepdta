@@ -39,6 +39,7 @@ kaggle/graphdta_kiba_raw_output/
 kaggle/conditional_corrected_output/
 kaggle/heldout_affinity_output/
 kaggle/decoding_validation_output/
+kaggle/deepdtagen_selective_repair_output/
 
 # Large pretraining and fine-tuning checkpoint staging
 data/deepdtagen_pretrain_checkpoint/
