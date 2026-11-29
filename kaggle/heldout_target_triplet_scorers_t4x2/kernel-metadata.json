@@ -1,0 +1,20 @@
+{
+  "id": "siddharthjainreal/held-out-target-triplet-scorers-t4x2",
+  "title": "Held-out Target Triplet Scorers T4x2",
+  "subtitle": "Validation-only affinity scorers with verified same-drug target triplets",
+  "description": "Scorer repair using measured high/low-affinity targets for the same drug. Auxiliary ranking is trained on verified triplets and evaluated on validation triplets; benchmark partitions remain untouched.",
+  "code_file": "run_scorers.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-kiba-generation-splits",
+    "siddharthjainreal/deepdta-pretrain-corrected30-model"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

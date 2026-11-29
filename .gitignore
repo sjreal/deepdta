@@ -43,6 +43,7 @@ kaggle/deepdtagen_selective_repair_output/
 kaggle/heldout_scored_existing/
 kaggle/target_enrichment_validation/
 kaggle/heldout_target_ranking_output/
+kaggle/heldout_target_triplet_output/
 
 # Large pretraining and fine-tuning checkpoint staging
 data/deepdtagen_pretrain_checkpoint/

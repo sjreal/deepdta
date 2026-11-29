@@ -27,7 +27,7 @@ from prepare_kiba_generation_benchmarks import grouped_split
 from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
 from finetune_deepdtagen import checkpoint_selection_score, unfreeze_parameters
-from train_heldout_affinity import save_checkpoint, target_ranking_loss
+from train_heldout_affinity import build_target_triplets, save_checkpoint, target_ranking_loss
 from tune_generation_decoding import decoding_gate, decoding_objective, select_decoding_result
 
 
@@ -224,6 +224,20 @@ class BenchmarkSplitTests(unittest.TestCase):
         self.assertFalse(grouped["validation"] & grouped["benchmark"])
         self.assertEqual(set.union(*grouped.values()), set("CDEFGH"))
         self.assertEqual(sum(counts[name] for name in ("fit_groups", "validation_groups", "benchmark_groups")), 6)
+
+
+class TargetTripletTests(unittest.TestCase):
+    def test_builds_verified_same_drug_high_low_pairs(self) -> None:
+        rows = [
+            {"compound_iso_smiles": "CCO", "target_sequence": "A", "affinity": 8.0},
+            {"compound_iso_smiles": "CCO", "target_sequence": "B", "affinity": 5.0},
+            {"compound_iso_smiles": "CCO", "target_sequence": "C", "affinity": 6.0},
+            {"compound_iso_smiles": "CCN", "target_sequence": "A", "affinity": 7.0},
+            {"compound_iso_smiles": "CCO", "target_sequence": "A", "affinity": 9.0},
+        ]
+        self.assertEqual(build_target_triplets(rows), [(4, 1)])
+        self.assertGreater(rows[4]["affinity"], rows[1]["affinity"])
+        self.assertEqual(rows[4]["compound_iso_smiles"], rows[1]["compound_iso_smiles"])
 
 
 class TargetRankingLossTests(unittest.TestCase):
