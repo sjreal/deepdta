@@ -23,6 +23,7 @@ from deepdta.metrics import concordance_index
 from deepdta.pretrain_data import SMILESDataset
 from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
+from train_heldout_affinity import save_checkpoint
 
 
 class TokenizerAndLossTests(unittest.TestCase):
@@ -65,6 +66,20 @@ class CacheIdentityTests(unittest.TestCase):
             self.assertEqual(payload["value"].item(), 1.0)
             self.assertEqual(len(file_sha256(path)), 64)
             self.assertEqual(len(values_sha256(["a", "b", "a"])), 64)
+
+    def test_heldout_checkpoint_is_atomic_and_unwraps_data_parallel(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "latest.pt"
+            model = torch.nn.DataParallel(torch.nn.Linear(2, 1))
+            optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4)
+            scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min")
+            scaler = torch.amp.GradScaler("cuda", enabled=False)
+            save_checkpoint(path, model, optimizer, scheduler, scaler, epoch=3, config={"seed": 42})
+            payload = torch.load(path, map_location="cpu", weights_only=False)
+            self.assertEqual(set(payload), {"model", "optimizer", "scheduler", "scaler", "epoch", "config"})
+            self.assertTrue(all(not key.startswith("module.") for key in payload["model"]))
+            self.assertEqual(payload["epoch"], 3)
+            self.assertFalse(path.with_suffix(".pt.tmp").exists())
 
     def test_conditional_cache_rejects_same_length_csv_change(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

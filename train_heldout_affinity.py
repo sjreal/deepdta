@@ -1,4 +1,9 @@
-"""Train a held-out DeepDTAGen affinity scorer on a generation-benchmark fit split."""
+"""Train a held-out DeepDTAGen affinity scorer on a generation-benchmark fit split.
+
+An existing ``latest.pt`` in ``--run-dir`` is resumed automatically. The saved
+configuration, data/tokenizer hashes, optimizer, scheduler, scaler, and RNG states
+are restored; ``best.pt`` remains validation-selected only.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +14,7 @@ import platform
 import random
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +29,8 @@ from deepdta.graphdta import GraphDTADataParallel
 from deepdta.metrics import concordance_index, rmse
 from train_davis import RunLogger
 from train_graphdta import log_gpu_stats, query_gpu_stats
+
+UTC = timezone.utc  # noqa: UP017 - Python 3.10 compatibility
 
 
 def underlying(model: nn.Module) -> nn.Module:
@@ -86,11 +93,24 @@ def main() -> None:
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--patience", type=int, default=8)
     parser.add_argument("--min-delta", type=float, default=0.002)
+    parser.add_argument("--checkpoint-every", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    if args.checkpoint_every < 1:
+        parser.error("--checkpoint-every must be at least 1")
 
     if not torch.cuda.is_available() or torch.cuda.device_count() != 2:
         raise RuntimeError("Held-out affinity scorer training requires exactly two CUDA GPUs")
+    args.run_dir.mkdir(parents=True, exist_ok=True)
+    latest_path = args.run_dir / "latest.pt"
+    checkpoint = torch.load(latest_path, map_location="cpu", weights_only=False) if latest_path.exists() else None
+    if checkpoint is not None:
+        saved_config = checkpoint["config"]
+        for key in ("epochs", "batch_size", "lr", "weight_decay", "patience", "min_delta", "checkpoint_every", "seed"):
+            saved_value = saved_config.get(key, getattr(args, key))
+            if getattr(args, key) != saved_value:
+                print(f"restoring {key}={saved_value} from checkpoint", flush=True)
+                setattr(args, key, saved_value)
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -104,11 +124,40 @@ def main() -> None:
     scaler = torch.amp.GradScaler("cuda", enabled=True)
     loss_fn = nn.MSELoss()
     rng = np.random.default_rng(args.seed)
-    logger = RunLogger(args.run_dir, fresh=not (args.run_dir / "latest.pt").exists())
+    logger = RunLogger(args.run_dir, fresh=checkpoint is None)
     started_at = time.perf_counter()
+    start_epoch = 1
     completed_epoch = 0
     best_val, best_epoch = float("inf"), 0
     global_step = 0
+    if checkpoint is not None:
+        saved_config = checkpoint["config"]
+        identity_fields = {
+            "fit_csv_sha256": train_data.csv_sha256,
+            "validation_csv_sha256": val_data.csv_sha256,
+            "tokenizer_sha256": train_data.tokenizer_sha256,
+            "train_drugs_sha256": values_sha256(row["compound_iso_smiles"] for row in train_data.rows),
+            "train_targets_sha256": values_sha256(row["target_sequence"] for row in train_data.rows),
+        }
+        for key, current in identity_fields.items():
+            if saved_config.get(key) != current:
+                raise RuntimeError(f"Resume identity mismatch for {key}")
+        saved_sizes = (checkpoint.get("train_pairs", saved_config["train_pairs"]), checkpoint.get("val_pairs", saved_config["val_pairs"]))
+        if (len(train_data), len(val_data)) != saved_sizes:
+            raise RuntimeError("Resume data-size mismatch")
+        underlying(model).load_state_dict(checkpoint["model"])
+        optimizer.load_state_dict(checkpoint["optimizer"])
+        scheduler.load_state_dict(checkpoint["scheduler"])
+        scaler.load_state_dict(checkpoint["scaler"])
+        start_epoch = checkpoint["epoch"] + 1
+        completed_epoch = checkpoint["epoch"]
+        best_val, best_epoch = checkpoint["best_val"], checkpoint["best_epoch"]
+        global_step = checkpoint["global_step"]
+        rng.bit_generator.state = checkpoint["batch_rng"]
+        torch.set_rng_state(checkpoint["torch_rng"].cpu())
+        torch.cuda.set_rng_state_all([state.cpu() for state in checkpoint["cuda_rng"]])
+        random.setstate(checkpoint["python_rng"])
+        np.random.set_state(checkpoint["numpy_rng"])
     gpu_rows: list[dict] = []
     config = {
         "model": "DeepDTAGen held-out affinity scorer",
@@ -124,6 +173,7 @@ def main() -> None:
         "weight_decay": args.weight_decay,
         "patience": args.patience,
         "min_delta": args.min_delta,
+        "checkpoint_every": args.checkpoint_every,
         "seed": args.seed,
         "train_pairs": len(train_data),
         "val_pairs": len(val_data),
@@ -132,8 +182,9 @@ def main() -> None:
         "numpy": np.__version__,
         "platform": platform.platform(),
     }
-    (args.run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n")
-    logger.session(event="start", target_epoch=args.epochs, device="cuda:0,cuda:1")
+    if checkpoint is None:
+        (args.run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n")
+    logger.session(event="start", resumed_from_epoch=completed_epoch, target_epoch=args.epochs, device="cuda:0,cuda:1")
     print(json.dumps(config, indent=2), flush=True)
 
     def checkpoint_state() -> dict:
@@ -148,10 +199,12 @@ def main() -> None:
             "python_rng": random.getstate(),
             "numpy_rng": np.random.get_state(),
             "config": config,
+            "train_pairs": len(train_data),
+            "val_pairs": len(val_data),
         }
 
     try:
-        for epoch in range(1, args.epochs + 1):
+        for epoch in range(start_epoch, args.epochs + 1):
             model.train()
             order = rng.permutation(len(train_data))
             epoch_loss = 0.0
@@ -207,7 +260,7 @@ def main() -> None:
                 val_forward_devices=val_devices,
             )
             print(f"epoch {epoch:2d}/{args.epochs} train {epoch_loss/count:.4f} val {val_metrics['mse']:.4f} rmse {val_metrics['rmse']:.4f} ci {val_metrics['ci']:.4f} {epoch_seconds:.1f}s{' *best*' if is_best else ''}", flush=True)
-            if epoch % 5 == 0:
+            if epoch % args.checkpoint_every == 0:
                 save_checkpoint(args.run_dir / "latest.pt", model, optimizer, scheduler, scaler, **checkpoint_state())
             if epoch - best_epoch >= args.patience:
                 print(f"early stopping after {args.patience} non-improving epochs", flush=True)
@@ -218,6 +271,7 @@ def main() -> None:
             "best_epoch": best_epoch,
             "last_epoch": completed_epoch,
             "best_val_loss": best_val,
+            "resumed_from_epoch": checkpoint["epoch"] if checkpoint is not None else 0,
             "elapsed_s": time.perf_counter() - started_at,
             "gpu_samples": gpu_rows,
         }
