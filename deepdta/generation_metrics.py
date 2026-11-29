@@ -173,7 +173,7 @@ def write_generation_csv(path: str | Path, rows: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fields = [
         "sample_index", "smiles", "valid", "qed", "sa", "lipinski", "nearest_tanimoto",
-        "novel_train", "novel_benchmark", "novel_fit_plus_benchmark", "target_sequence", "seed_smiles", "heldout_affinity",
+        "novel_train", "novel_benchmark", "novel_fit_plus_benchmark", "target_sequence", "seed_smiles", "reference_smiles", "heldout_affinity",
     ]
     with path.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")

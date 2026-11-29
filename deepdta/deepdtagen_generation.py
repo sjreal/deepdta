@@ -307,6 +307,18 @@ class DeepDTAGenGenerative(nn.Module):
         return self._decode(memory, memory_mask, random_sample, max_len, x.device, temperature, top_k, top_p)
 
     @torch.no_grad()
+    def generate_conditioned_latent(self, target: torch.Tensor, affinity: torch.Tensor, random_sample: bool = True, max_len: int | None = None, temperature: float = 1.0, top_k: int | None = None, top_p: float | None = None):
+        """Generate from the latent prior while retaining target/affinity conditioning."""
+        self.eval()
+        _, condition = self.cnn(target, return_condition=True)
+        condition_embedding = self.encoder.cond(condition.reshape(target.size(0), 96 * 107)).unsqueeze(0)
+        latent = torch.randn(1, target.size(0), self.hidden_dim, device=target.device)
+        amvo = latent + condition_embedding + affinity.reshape(1, -1, 1)
+        memory = self.dencoder(amvo + self.zz_seg_encoding)
+        memory_mask = torch.zeros(target.size(0), 1, dtype=torch.bool, device=target.device)
+        return self._decode(memory, memory_mask, random_sample, max_len, target.device, temperature, top_k, top_p)
+
+    @torch.no_grad()
     def generate_unconditional(self, num_samples: int, device: str | torch.device = "cpu", random_sample: bool = True, max_len: int | None = None, temperature: float = 1.0, top_k: int | None = None, top_p: float | None = None):
         self.eval()
         latent = torch.randn(1, num_samples, self.hidden_dim, device=device)

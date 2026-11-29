@@ -38,6 +38,14 @@ class TokenizerAndLossTests(unittest.TestCase):
         tokens = self.tokenizer.parse("C[Xe]")
         self.assertEqual(tokens[2], self.tokenizer.s2i["<unk>"])
 
+    def test_conditioned_latent_generation_preserves_batch(self) -> None:
+        target = torch.zeros(2, 1000, dtype=torch.long)
+        affinity = torch.full((2,), 11.5)
+        tokens = self.model.generate_conditioned_latent(target, affinity, random_sample=False, max_len=5)
+        self.assertEqual(tuple(tokens.shape), (2, 4))
+        self.assertTrue(torch.isfinite(tokens.float()).all())
+        self.assertTrue(bool(((tokens >= 0) & (tokens < len(self.tokenizer))).all()))
+
     def test_language_model_stats_are_chunk_invariant(self) -> None:
         torch.manual_seed(7)
         logits = torch.randn(4, 6, len(self.tokenizer), requires_grad=True)

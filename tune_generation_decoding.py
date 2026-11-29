@@ -122,6 +122,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--desired-affinity", type=float, action="append", default=None, help="repeat to sweep multiple conditioning values")
     parser.add_argument("--max-len", type=int, default=120)
+    parser.add_argument("--seed-mode", choices=["seed", "latent"], default="seed")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
@@ -132,10 +133,14 @@ def main() -> None:
     fit_smiles = read_smiles(args.split_dir / "fit.csv")
     rng = np.random.default_rng(args.seed)
     pair_indices = rng.choice(len(dataset), size=min(args.num_pairs, len(dataset)), replace=False).astype(int).tolist()
-    seeds = [dataset.rows[index]["compound_iso_smiles"] for index in pair_indices]
+    references = [dataset.rows[index]["compound_iso_smiles"] for index in pair_indices]
+    seeds = list(references)
     if args.mode == "drug_held_out":
         seed_rng = np.random.default_rng(args.seed + 1)
         seeds = seed_rng.choice(fit_smiles, size=len(pair_indices), replace=True).tolist()
+        references = list(seeds)
+    if args.seed_mode == "latent":
+        seeds = [""] * len(pair_indices)
     model = DeepDTAGenGenerative(tokenizer, transformer_dropout=0.0 if device.type == "mps" else 0.1)
     model.load_state_dict(load_state(args.checkpoint), strict=True)
     model.to(device).eval()
@@ -159,7 +164,7 @@ def main() -> None:
     for affinity in affinity_values:
         for decoding in decoding_configs:
             name = decoding["name"] if len(affinity_values) == 1 else f"aff{affinity:g}_{decoding['name']}"
-            configs.append({**decoding, "name": name, "desired_affinity": affinity})
+            configs.append({**decoding, "name": name, "desired_affinity": affinity, "seed_mode": args.seed_mode})
     results = []
     for config in configs:
         torch.manual_seed(args.seed)
@@ -169,18 +174,27 @@ def main() -> None:
         for start in range(0, len(pair_indices), args.batch_size):
             selected_pairs = pair_indices[start : start + args.batch_size]
             selected_seeds = seeds[start : start + args.batch_size]
-            x, edge_index, batch, num_nodes, target = batch_inputs(dataset, selected_pairs, selected_seeds, device)
             affinity = torch.full((len(selected_pairs),), config["desired_affinity"], dtype=torch.float32, device=device)
-            tokens = model.generate(
-                x, edge_index, batch, num_nodes, target, affinity,
-                random_sample=True, max_len=args.max_len,
-                temperature=config["temperature"], top_k=config["top_k"], top_p=config["top_p"],
-            )
+            if args.seed_mode == "latent":
+                target = torch.stack([dataset.proteins[index] for index in selected_pairs]).to(device)
+                tokens = model.generate_conditioned_latent(
+                    target, affinity,
+                    random_sample=True, max_len=args.max_len,
+                    temperature=config["temperature"], top_k=config["top_k"], top_p=config["top_p"],
+                )
+            else:
+                x, edge_index, batch, num_nodes, target = batch_inputs(dataset, selected_pairs, selected_seeds, device)
+                tokens = model.generate(
+                    x, edge_index, batch, num_nodes, target, affinity,
+                    random_sample=True, max_len=args.max_len,
+                    temperature=config["temperature"], top_k=config["top_k"], top_p=config["top_p"],
+                )
             texts.extend(tokenizer.get_text(tokens))
-        metrics, rows = generation_metrics(texts, fit_smiles, [dataset.rows[index]["compound_iso_smiles"] for index in pair_indices], seeds)
-        for row, pair_index, seed in zip(rows, pair_indices, seeds):
+        metrics, rows = generation_metrics(texts, fit_smiles, [dataset.rows[index]["compound_iso_smiles"] for index in pair_indices], references)
+        for row, pair_index, seed, reference in zip(rows, pair_indices, seeds, references):
             row["target_sequence"] = dataset.rows[pair_index]["target_sequence"]
             row["seed_smiles"] = seed
+            row["reference_smiles"] = reference
         if scorer is not None:
             affinity_scores(rows, scorer, device, args.batch_size)
             values = [row["heldout_affinity"] for row in rows if row["valid"]]
@@ -191,6 +205,7 @@ def main() -> None:
     selected, gate_passed = select_decoding_result(results)
     output = {
         "mode": args.mode,
+        "seed_mode": args.seed_mode,
         "selected": selected,
         "gate_passed": gate_passed,
         "eligible_configs": sum(decoding_gate(result["metrics"]) for result in results),
