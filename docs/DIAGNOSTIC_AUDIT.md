@@ -61,7 +61,8 @@ The separate held-out scorers beat constant baselines but did not learn
 target-specific enrichment: known validation drugs and generated molecules both
 had mean target rank 5.5/10, with own-minus-other score differences near zero.
 The target-enrichment gate therefore fails despite useful global affinity
-ranking. See `kaggle/HELDOUT_AFFINITY_RESULTS.md`.
+ranking. A validation-only scorer repair with an auxiliary pairwise target-ranking
+loss is queued. See `kaggle/HELDOUT_AFFINITY_RESULTS.md`.
 
 Separate held-out affinity scorers are being prepared for the target-held-out and
 drug-held-out fit partitions. These scorers are trained from scratch without

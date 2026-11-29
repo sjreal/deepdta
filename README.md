@@ -310,7 +310,8 @@ Separate held-out affinity scorers achieved validation MSE 0.5958/0.5712 for
 target/drug-held-out protocols, but validation target rank remained at chance
 (5.5/10) with effectively zero own-versus-other target score difference. The
 target-enrichment gate therefore also fails. See
-`kaggle/HELDOUT_AFFINITY_RESULTS.md`.
+`kaggle/HELDOUT_AFFINITY_RESULTS.md`. A second dual-T4 scorer repair with an
+auxiliary target-ranking loss is queued.
 
 `prepare_kiba_generation_benchmarks.py` creates group-disjoint target-held-out
 and drug-held-out fit/validation/benchmark splits. `benchmark_generation.py`
