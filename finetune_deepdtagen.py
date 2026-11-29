@@ -183,9 +183,10 @@ def evaluate(model, dataset: DeepDTAGenPairDataset, device: torch.device, batch_
 
 
 @torch.no_grad()
-def conditional_generation_metrics(model, tokenizer, dataset, train_smiles, device, output_path, num_samples=64):
+def conditional_generation_metrics(model, tokenizer, dataset, train_smiles, device, output_path, num_samples=64, desired_affinity=11.5):
     indices = np.arange(min(num_samples, len(dataset)))
-    x, edge_index, batch, num_nodes, target, affinity, _ = dataset.batch(indices, device=device)
+    x, edge_index, batch, num_nodes, target, _, _ = dataset.batch(indices, device=device)
+    affinity = torch.full((len(indices),), desired_affinity, dtype=torch.float32, device=device)
     tokens = model.generate(x, edge_index, batch, num_nodes, target, affinity, random_sample=True, max_len=120)
     texts = tokenizer.get_text(tokens)
     train_set = canonical_set(train_smiles)
@@ -245,6 +246,7 @@ def main() -> None:
     parser.add_argument("--checkpoint-every", type=int, default=1)
     parser.add_argument("--generation-samples", type=int, default=64)
     parser.add_argument("--generation-every", type=int, default=5)
+    parser.add_argument("--generation-affinity", type=float, default=11.5)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default=None)
@@ -289,7 +291,7 @@ def main() -> None:
     test_data = None if args.skip_test else DeepDTAGenPairDataset(args.data_dir / args.test_csv, tokenizer, cache_dir / f"test-{cache_suffix}.pt", limit=args.limit)
 
     if ckpt:
-        for key in ("batch_size", "lr", "weight_decay", "beta", "affinity_weight", "lm_weight", "freeze_epochs", "unfreeze_mode", "selection_metric", "novelty_weight", "patience", "min_delta", "generation_samples", "generation_every", "seed"):
+        for key in ("batch_size", "lr", "weight_decay", "beta", "affinity_weight", "lm_weight", "freeze_epochs", "unfreeze_mode", "selection_metric", "novelty_weight", "patience", "min_delta", "generation_samples", "generation_every", "generation_affinity", "seed"):
             saved = ckpt["config"].get(key, getattr(args, key))
             if getattr(args, key) != saved:
                 setattr(args, key, saved)
@@ -397,6 +399,7 @@ def main() -> None:
         "min_delta": args.min_delta,
         "generation_samples": args.generation_samples,
         "generation_every": args.generation_every,
+        "generation_affinity": args.generation_affinity,
         "seed": args.seed,
         "vocab_size": len(tokenizer),
         "parameters": sum(p.numel() for p in core.parameters()),
@@ -519,7 +522,7 @@ def main() -> None:
             if args.selection_metric == "affinity_novelty":
                 generation = conditional_generation_metrics(
                     base_model(model), tokenizer, val_data, train_smiles, device,
-                    run_dir / f"generated_conditional_epoch_{epoch}.csv", args.generation_samples,
+                    run_dir / f"generated_conditional_epoch_{epoch}.csv", args.generation_samples, args.generation_affinity,
                 )
                 last_generation = generation
                 logger.epoch(event="conditional_generation", epoch=epoch, **generation)
@@ -554,7 +557,7 @@ def main() -> None:
             if generation is None and args.generation_every and epoch % args.generation_every == 0:
                 last_generation = conditional_generation_metrics(
                     base_model(model), tokenizer, val_data, train_smiles, device,
-                    run_dir / f"generated_conditional_epoch_{epoch}.csv", args.generation_samples,
+                    run_dir / f"generated_conditional_epoch_{epoch}.csv", args.generation_samples, args.generation_affinity,
                 )
                 logger.epoch(event="conditional_generation", epoch=epoch, **last_generation)
                 print(f"generation: {json.dumps(last_generation)}", flush=True)
@@ -593,7 +596,7 @@ def main() -> None:
                 writer.writerow([row["compound_iso_smiles"], row["target_sequence"], f"{true:.8f}", f"{pred:.8f}"])
         generation = conditional_generation_metrics(
             base_model(model), tokenizer, val_data, train_smiles, device,
-            run_dir / "generated_conditional.csv", args.generation_samples,
+            run_dir / "generated_conditional.csv", args.generation_samples, args.generation_affinity,
         )
         metrics = {**test_metrics, **segment, "test_csv_sha256": test_data.csv_sha256, "test_forward_devices": test_devices, "generation": generation, "gpu_samples": gpu_rows}
         (run_dir / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")

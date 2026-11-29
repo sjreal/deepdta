@@ -80,6 +80,7 @@ def run_command(code_dir: Path, data_dir: Path, model_dir: Path, affinity_path: 
         "--checkpoint-every", "1",
         "--generation-samples", "128",
         "--generation-every", "1",
+        "--generation-affinity", "11.5",
         "--seed", "42",
     ]
 
