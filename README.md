@@ -181,6 +181,11 @@ by 12 ASHA trials through 12/30/70-epoch rungs. The selected configuration was:
 See `kaggle/TUNING_RESULTS.md` and `deepdta_tuning_results.ipynb` for details and
 one-chart-per-cell figures.
 
+The selected configuration was also confirmed with seeds 42, 123, and 456:
+test CI **0.8805 ± 0.0012**, test RMSE **0.5134 ± 0.0056 pKd**, with all 33,807
+steps using both GPUs and finite losses. See
+`kaggle/DEEPDTA_SEED_CONFIRMATION_RESULTS.md`.
+
 ## GraphDTA
 
 A native PyTorch GIN implementation and resumable trainer are available in

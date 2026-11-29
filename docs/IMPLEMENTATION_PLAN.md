@@ -56,6 +56,8 @@ Extend the project into a reproducible three-model platform:
 
 ## Phase 1 - Finalize DeepDTA
 
+Status: complete. The selected configuration was confirmed with seeds 42, 123, and 456. Mean test CI was 0.880507 (SD 0.001214) and mean test RMSE was 0.513443 pKd (SD 0.005630). All 33,807 logged steps used both GPUs with finite losses. See `kaggle/DEEPDTA_SEED_CONFIRMATION_RESULTS.md`.
+
 - Confirm selected configuration with seeds 42, 123, and 456.
 - Selected config: LR `1e-4`, batch 128, weight decay `1e-5`, AdamW, dropout 0.1.
 - Optionally test binder-weighted MSE with a small ASHA search.

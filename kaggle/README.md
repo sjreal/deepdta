@@ -147,6 +147,14 @@ discarded and restarted after a reduction bug was found. See
 `kaggle/KIBA_CONDITIONAL_RESULTS.md` for the completed pilot, and
 `docs/GENERATION_BENCHMARK.md` for the later group-held-out benchmark.
 
+## DeepDTA seed confirmation
+
+`kaggle/deepdta_seed_confirm_t4x2/` reruns the selected configuration with seeds
+42, 123, and 456. Mean test CI was 0.880507 (SD 0.001214) and mean test RMSE was
+0.513443 pKd (SD 0.005630). All 33,807 logged steps used both GPUs with finite
+losses. Outputs are in `kaggle/deepdta_seed_output/`; details are in
+`kaggle/DEEPDTA_SEED_CONFIRMATION_RESULTS.md`.
+
 ## GraphDTA KIBA six-fold
 
 `kaggle/graphdta_kiba_sixfold_t4x2/` trains six deterministic KIBA folds with
