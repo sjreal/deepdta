@@ -25,7 +25,7 @@ from deepdta.pretrain_data import SMILESDataset
 from prepare_kiba_generation_benchmarks import grouped_split
 from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
-from finetune_deepdtagen import unfreeze_parameters
+from finetune_deepdtagen import checkpoint_selection_score, unfreeze_parameters
 from train_heldout_affinity import save_checkpoint
 from tune_generation_decoding import decoding_gate, decoding_objective, select_decoding_result
 
@@ -206,6 +206,16 @@ class BenchmarkSplitTests(unittest.TestCase):
         self.assertFalse(grouped["validation"] & grouped["benchmark"])
         self.assertEqual(set.union(*grouped.values()), set("CDEFGH"))
         self.assertEqual(sum(counts[name] for name in ("fit_groups", "validation_groups", "benchmark_groups")), 6)
+
+
+class CheckpointSelectionTests(unittest.TestCase):
+    def test_mse_only_selection_is_unchanged(self) -> None:
+        self.assertEqual(checkpoint_selection_score(0.6, {"novelty": 0.9}, "mse", 1.0), 0.6)
+
+    def test_affinity_novelty_rewards_validation_novelty(self) -> None:
+        score = checkpoint_selection_score(0.65, {"novelty": 0.2}, "affinity_novelty", 1.0)
+        self.assertAlmostEqual(score, 0.45)
+        self.assertLess(score, checkpoint_selection_score(0.6, {"novelty": 0.05}, "affinity_novelty", 1.0))
 
 
 class DecodingSelectionTests(unittest.TestCase):

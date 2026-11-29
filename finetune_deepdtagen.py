@@ -129,6 +129,14 @@ def resolve_device(requested: str | None) -> torch.device:
     return torch.device("cpu")
 
 
+def checkpoint_selection_score(val_loss: float, generation: dict | None, metric: str, novelty_weight: float) -> float:
+    if metric == "mse":
+        return val_loss
+    if metric != "affinity_novelty" or generation is None:
+        raise ValueError("Affinity/novelty selection requires generation metrics")
+    return val_loss - novelty_weight * generation["novelty"]
+
+
 def regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     residual = y_pred - y_true
     sst = float(np.sum((y_true - y_true.mean()) ** 2))
@@ -230,6 +238,8 @@ def main() -> None:
     parser.add_argument("--lm-weight", type=float, default=1.0)
     parser.add_argument("--freeze-epochs", type=int, default=2)
     parser.add_argument("--unfreeze-mode", choices=["all", "latent_decoder"], default="all")
+    parser.add_argument("--selection-metric", choices=["mse", "affinity_novelty"], default="mse")
+    parser.add_argument("--novelty-weight", type=float, default=1.0)
     parser.add_argument("--patience", type=int, default=8)
     parser.add_argument("--min-delta", type=float, default=0.002)
     parser.add_argument("--checkpoint-every", type=int, default=1)
@@ -279,7 +289,7 @@ def main() -> None:
     test_data = None if args.skip_test else DeepDTAGenPairDataset(args.data_dir / args.test_csv, tokenizer, cache_dir / f"test-{cache_suffix}.pt", limit=args.limit)
 
     if ckpt:
-        for key in ("batch_size", "lr", "weight_decay", "beta", "affinity_weight", "lm_weight", "freeze_epochs", "unfreeze_mode", "patience", "min_delta", "generation_samples", "generation_every", "seed"):
+        for key in ("batch_size", "lr", "weight_decay", "beta", "affinity_weight", "lm_weight", "freeze_epochs", "unfreeze_mode", "selection_metric", "novelty_weight", "patience", "min_delta", "generation_samples", "generation_every", "seed"):
             saved = ckpt["config"].get(key, getattr(args, key))
             if getattr(args, key) != saved:
                 setattr(args, key, saved)
@@ -332,6 +342,7 @@ def main() -> None:
     rng = np.random.default_rng(args.seed)
 
     start_epoch, best_val, best_epoch = 1, float("inf"), 0
+    best_score = float("inf")
     global_step = 0
     if ckpt:
         base_model(model).load_state_dict(ckpt["model"])
@@ -340,6 +351,7 @@ def main() -> None:
         scaler.load_state_dict(ckpt["scaler"])
         start_epoch = ckpt["epoch"] + 1
         best_val, best_epoch = ckpt["best_val"], ckpt["best_epoch"]
+        best_score = ckpt.get("best_score", best_val)
         global_step = ckpt["global_step"]
         rng.bit_generator.state = ckpt["batch_rng"]
         torch.set_rng_state(ckpt["torch_rng"].cpu())
@@ -379,6 +391,8 @@ def main() -> None:
         "lm_weight": args.lm_weight,
         "freeze_epochs": args.freeze_epochs,
         "unfreeze_mode": args.unfreeze_mode,
+        "selection_metric": args.selection_metric,
+        "novelty_weight": args.novelty_weight,
         "patience": args.patience,
         "min_delta": args.min_delta,
         "generation_samples": args.generation_samples,
@@ -404,6 +418,7 @@ def main() -> None:
         return {
             "epoch": completed_epoch,
             "best_val": best_val,
+            "best_score": best_score,
             "best_epoch": best_epoch,
             "global_step": global_step,
             "batch_rng": rng.bit_generator.state,
@@ -500,9 +515,18 @@ def main() -> None:
             val_loss = val_metrics["mse"]
             scheduler.step(val_loss)
             completed_epoch = epoch
-            is_best = val_loss < best_val - args.min_delta
+            generation = None
+            if args.selection_metric == "affinity_novelty":
+                generation = conditional_generation_metrics(
+                    base_model(model), tokenizer, val_data, train_smiles, device,
+                    run_dir / f"generated_conditional_epoch_{epoch}.csv", args.generation_samples,
+                )
+                last_generation = generation
+                logger.epoch(event="conditional_generation", epoch=epoch, **generation)
+            selection_score = checkpoint_selection_score(val_loss, generation, args.selection_metric, args.novelty_weight)
+            is_best = selection_score < best_score - args.min_delta
             if is_best:
-                best_val, best_epoch = val_loss, epoch
+                best_val, best_score, best_epoch = val_loss, selection_score, epoch
                 save_checkpoint(run_dir / "best.pt", model, opt, scheduler, scaler, **checkpoint_state())
             epoch_s = time.perf_counter() - epoch_started
             epoch_lm = epoch_lm_sum / epoch_lm_count
@@ -514,18 +538,20 @@ def main() -> None:
                 train_mse=round(epoch_mse, 6), train_lm=round(epoch_lm, 6), train_kl=round(epoch_kl, 6),
                 val_loss=round(val_loss, 6), val_rmse=round(val_metrics["rmse"], 6), val_ci=round(val_metrics["ci"], 6),
                 val_lm=round(val_metrics["lm"], 6), val_kl=round(val_metrics["kl"], 6),
+                selection_metric=args.selection_metric, selection_score=round(selection_score, 6),
                 epoch_s=round(epoch_s, 2), lr_after_scheduler=opt.param_groups[0]["lr"],
                 is_best=is_best, best_val_so_far=round(best_val, 6) if is_best else None,
                 val_forward_devices=val_devices,
             )
+            novelty_text = f" novelty {generation['novelty']:.4f}" if generation is not None else ""
             print(
                 f"epoch {epoch:2d}/{args.epochs} mse {val_loss:.4f} rmse {val_metrics['rmse']:.4f} "
-                f"ci {val_metrics['ci']:.4f} lm {val_metrics['lm']:.4f} {epoch_s:.1f}s{' *best*' if is_best else ''}",
+                f"ci {val_metrics['ci']:.4f} lm {val_metrics['lm']:.4f}{novelty_text} {epoch_s:.1f}s{' *best*' if is_best else ''}",
                 flush=True,
             )
             if epoch % args.checkpoint_every == 0:
                 save_checkpoint(run_dir / "latest.pt", model, opt, scheduler, scaler, **checkpoint_state())
-            if args.generation_every and epoch % args.generation_every == 0:
+            if generation is None and args.generation_every and epoch % args.generation_every == 0:
                 last_generation = conditional_generation_metrics(
                     base_model(model), tokenizer, val_data, train_smiles, device,
                     run_dir / f"generated_conditional_epoch_{epoch}.csv", args.generation_samples,
@@ -542,6 +568,8 @@ def main() -> None:
             "last_epoch": completed_epoch,
             "best_epoch": best_epoch,
             "best_val_loss": best_val,
+            "best_selection_score": best_score,
+            "selection_metric": args.selection_metric,
             "target_epoch": args.epochs,
             "elapsed_s": time.perf_counter() - started_at,
             "train_pairs": len(train_data),
