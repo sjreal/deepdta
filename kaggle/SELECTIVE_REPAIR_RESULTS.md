@@ -39,8 +39,16 @@ were not preserved because the flawed selection score rejected it. Epoch 4 also
 passes. The beta-0.10/LM-0.5 run never combined at least 70% validity with at
 least 50% novelty.
 
-A gate-aware rerun of beta 0.05 is queued. It will only save checkpoints from
-epochs passing validity >=70%, novelty >=50%, QED >=0.50, and SA <=4.0.
+A gate-aware rerun of beta 0.05 completed eight epochs but found no exact pass.
+Epoch 3 reached 67.19% validity and 60.71% novelty; epoch 4 reached 70.31%
+validity but only 29.07% novelty. Because no checkpoint passed, `best.pt` was
+absent and the wrapper's final aggregation failed after the trainer had already
+written `segment_complete`.
+
+All 9,496 logged steps used both GPUs with finite losses; maximum sampled
+utilization was 89%/87%. Selection now preserves the closest failing checkpoint
+for audit while ranking every passing epoch above it. A 256-validation-sample
+rerun is queued to reduce gate noise.
 
 ## Numerical and GPU audit
 

@@ -305,8 +305,9 @@ Temperatures up to 2.0 did not improve novelty, and affinity values 7.0/11.5
 produced byte-identical seed-based outputs. Latent-prior generation reached
 100% novelty among valid outputs but only 2.34–4.69% validity. The selective
 dual-T4 repair found a passing beta-0.05 epoch (71.1% validity, 63.7% novelty),
-but flawed checkpoint selection discarded its weights. A gate-aware rerun is
-queued. See `kaggle/DECODING_VALIDATION_RESULTS.md` and
+but flawed checkpoint selection discarded its weights. The first gate-aware
+rerun found no exact pass, so a 256-sample rerun with fallback checkpoint
+preservation is queued. See `kaggle/DECODING_VALIDATION_RESULTS.md` and
 `kaggle/SELECTIVE_REPAIR_RESULTS.md`.
 
 Separate held-out affinity scorers achieved validation MSE 0.5958/0.5712 for
