@@ -24,10 +24,11 @@ The current official repository helper adds unknown indicators that produce 81 f
 
 ## Kaggle six-fold KIBA evaluation
 
-Status: the first six-fold diagnostic run is complete but invalid for KIBA
-comparison because the Davis log transform was applied to already-pKd KIBA
-labels. A constant baseline outperformed the model after this compression. A
-corrected raw-pKd six-fold run is in progress. See `docs/DIAGNOSTIC_AUDIT.md`.
+Status: complete. The first six-fold diagnostic incorrectly double-transformed
+already-pKd KIBA labels and is superseded. The corrected raw-pKd run achieved
+out-of-fold MSE 0.262854, RMSE 0.512693, and CI 0.811770 over 118,253 pairs.
+All 166,320 logged steps used both GPUs with finite losses. See
+`kaggle/GRAPH_DTA_KIBA_RAW_RESULTS.md`.
 
 ## Kaggle tuning
 

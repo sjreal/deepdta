@@ -66,7 +66,7 @@ Status: complete. The selected configuration was confirmed with seeds 42, 123, a
 
 ## Phase 2 - GraphDTA
 
-Status: Davis ASHA is complete. The first KIBA six-fold diagnostic exposed an incorrect double log transform; KIBA labels were already pKd, compressing std from 0.836 to 0.031 and making a constant baseline outperform the model. A corrected raw-pKd six-fold run is in progress. See `docs/DIAGNOSTIC_AUDIT.md`.
+Status: Davis ASHA and corrected KIBA six-fold evaluation are complete. The first KIBA diagnostic incorrectly double-transformed already-pKd labels and is superseded. The corrected raw-pKd run achieved out-of-fold MSE 0.262854, RMSE 0.512693, and CI 0.811770 over 118,253 pairs, with 166,320/166,320 finite dual-GPU steps. See `kaggle/GRAPH_DTA_KIBA_RAW_RESULTS.md`.
 
 - Build and cache RDKit graphs for Davis and KIBA.
 - Implement GIN drug encoder, CNN protein encoder, attention fusion, and affinity head.

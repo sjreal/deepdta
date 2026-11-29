@@ -18,7 +18,9 @@ better than the model. An oracle target-mean diagnostic reached CI 0.686, showin
 that useful target-level signal exists in the raw labels.
 
 The corrected six-fold run uses `--no-log-transform`, excludes the single zero
-sentinel, and preserves the original benchmark artifacts for audit.
+sentinel, and preserves the original benchmark artifacts for audit. It achieved
+out-of-fold MSE 0.262854, RMSE 0.512693, and CI 0.811770, substantially
+outperforming the constant baseline.
 
 ## DeepDTA seed stability
 

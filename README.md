@@ -197,8 +197,10 @@ See `kaggle/GRAPH_DTA_RESULTS.md` for trial details and GPU verification.
 A deterministic KIBA six-fold evaluation exposed a label-scale bug: KIBA values
 were already pKd but were transformed again, compressing label variance and making
 a constant baseline outperform the model. That diagnostic run is preserved but
-superseded. A corrected raw-pKd six-fold run is now in progress. See
-`docs/DIAGNOSTIC_AUDIT.md` and `kaggle/GRAPH_DTA_KIBA_SIXFOLD_RESULTS.md`.
+superseded. The corrected raw-pKd run achieves out-of-fold MSE **0.2629**, RMSE
+**0.5127**, and CI **0.8118** over 118,253 pairs, versus constant-baseline CI 0.5
+and MSE 0.6993. See `docs/DIAGNOSTIC_AUDIT.md` and
+`kaggle/GRAPH_DTA_KIBA_RAW_RESULTS.md`.
 
 ## DeepDTAGen reference affinity model
 

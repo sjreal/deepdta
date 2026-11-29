@@ -159,9 +159,10 @@ losses. Outputs are in `kaggle/deepdta_seed_output/`; details are in
 
 `kaggle/graphdta_kiba_sixfold_t4x2/` trains six deterministic KIBA folds with
 the Davis-selected configuration. The first diagnostic run incorrectly applied
-the Davis log transform to already-pKd KIBA labels; it is preserved but
-superseded. Version 2 uses raw pKd labels and excludes the zero sentinel. See
-`docs/DIAGNOSTIC_AUDIT.md`.
+the Davis log transform to already-pKd KIBA labels and is superseded. Version 2
+uses raw pKd labels and excludes the zero sentinel, achieving out-of-fold MSE
+0.262854, RMSE 0.512693, and CI 0.811770 over 118,253 pairs. All 166,320 steps
+used both GPUs with finite losses. See `kaggle/GRAPH_DTA_KIBA_RAW_RESULTS.md`.
 
 ## Group-held-out generation benchmark
 
