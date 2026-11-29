@@ -70,13 +70,38 @@ effectively insensitive to the affinity condition at this sample budget.
 No configuration passed. Higher sampling temperature did not overcome the
 seed-reconstruction behavior.
 
+## Target-conditioned latent-prior sweep
+
+The latent-prior path removes the seed graph and samples the VAE prior while
+retaining target and affinity conditioning. It produces 100% novelty among the
+few valid molecules, but validity collapses to 2.34–4.69%.
+
+| Decoding | Validity | Unique valid | Novelty vs fit | Mean QED | Mean SA |
+|---|---:|---:|---:|---:|---:|
+| T=0.8 | 3.91% | 10 | 100% | 0.431 | 3.614 |
+| T=0.9, top-k 40 | 3.91% | 10 | 100% | 0.348 | 3.909 |
+| T=1.0, top-p 0.95 | 3.52% | 9 | 100% | 0.422 | 3.680 |
+| T=1.1, top-k 40, top-p 0.95 | 4.69% | 12 | 100% | 0.455 | 3.505 |
+| T=1.3, top-k 60, top-p 0.95 | 3.13% | 8 | 100% | 0.531 | 3.597 |
+| T=1.5, top-k 60, top-p 0.90 | 2.73% | 7 | 100% | 0.423 | 3.215 |
+| T=1.7, top-k 80, top-p 0.90 | 2.34% | 5 | 100% | 0.481 | 3.684 |
+| T=2.0, top-k 100, top-p 0.85 | 2.34% | 5 | 100% | 0.371 | 3.883 |
+
+Affinity values 7.0 and 11.5 again produced byte-identical CSVs. No configuration
+passed the validity or drug-likeness gate. The diagnostic fallback is T=1.1,
+top-k 40, top-p 0.95 with 12/256 valid molecules; it is not an approved model.
+
 ## Next repair
 
-A target-conditioned latent-prior sweep is running. This path samples the latent
-prior instead of supplying a seed graph, while retaining target and affinity
-conditioning. If it also fails, the next training iteration must reduce
-reconstruction memorization and strengthen target conditioning rather than
-advancing to confirmation or scale-up.
+The two failure modes are now clear:
+
+- Seed-conditioned generation reconstructs known chemistry with high validity.
+- Pure latent-prior generation is novel but chemically invalid.
+
+A selective dual-T4 training repair is queued with higher KL regularization,
+optional lower LM weight, frozen graph feature extraction, and checkpoint
+selection by validation MSE minus validation novelty. Confirmation and scale-up
+remain blocked.
 
 ## Artifacts
 
@@ -85,3 +110,4 @@ advancing to confirmation or scale-up.
 - `target_held_out/`: four original full sample CSVs and selection JSON files.
 - `drug_held_out/`: four original full sample CSVs and selection JSON files.
 - `target_held_out_aggressive/`: sixteen full sample CSVs and selection JSON.
+- `target_held_out_latent/`: sixteen full sample CSVs and original/recomputed selection JSON.

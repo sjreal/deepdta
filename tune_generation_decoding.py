@@ -59,8 +59,9 @@ def select_decoding_result(results: list[dict]) -> tuple[dict, bool]:
         and result["metrics"]["mean_qed"] >= 0.50
         and result["metrics"]["mean_sa"] <= 4.0
     ]
-    fallback = chemically_valid or results
-    return max(fallback, key=lambda result: decoding_objective(result["metrics"])), False
+    if chemically_valid:
+        return max(chemically_valid, key=lambda result: decoding_objective(result["metrics"])), False
+    return max(results, key=lambda result: result["metrics"]["validity"] + result["metrics"]["novelty"]), False
 
 
 def batch_inputs(dataset: DeepDTAGenPairDataset, pair_indices: list[int], seeds: list[str], device: torch.device):

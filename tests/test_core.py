@@ -232,6 +232,15 @@ class DecodingSelectionTests(unittest.TestCase):
     def test_lower_pairwise_similarity_increases_objective(self) -> None:
         self.assertGreater(decoding_objective(self.metrics(0.2, 0.1)), decoding_objective(self.metrics(0.2, 0.9)))
 
+    def test_all_invalid_fallback_prefers_validity(self) -> None:
+        results = [
+            {"config": {"name": "low"}, "metrics": {**self.metrics(1.0, 0.1), "validity": 0.02}},
+            {"config": {"name": "higher"}, "metrics": {**self.metrics(1.0, 0.2), "validity": 0.05}},
+        ]
+        selected, passed = select_decoding_result(results)
+        self.assertEqual(selected["config"]["name"], "higher")
+        self.assertFalse(passed)
+
     def test_fallback_does_not_claim_gate_success(self) -> None:
         results = [
             {"config": {"name": "reconstruction"}, "metrics": self.metrics(0.05, 0.1)},
