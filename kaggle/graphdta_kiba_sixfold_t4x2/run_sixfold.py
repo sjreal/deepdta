@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-OUTPUT = Path("/kaggle/working/graphdta_kiba_sixfold")
+OUTPUT = Path("/kaggle/working/graphdta_kiba_sixfold_raw")
 SEED = 42
 FOLDS = 6
 EPOCHS = 40
@@ -86,7 +86,8 @@ def main() -> None:
                 "--min-delta", "0.002",
                 "--checkpoint-every", "5",
                 "--seed", str(SEED),
-                "--final-eval",
+                "--no-log-transform",
+        "--final-eval",
             ]
             print("FOLD:", " ".join(command), flush=True)
             subprocess.run(command, check=True)

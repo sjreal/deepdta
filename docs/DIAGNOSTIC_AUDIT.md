@@ -1,0 +1,59 @@
+# Diagnostic audit before model repair
+
+## GraphDTA KIBA label-scale error
+
+The first KIBA six-fold run applied the Davis transform `9 - log10(Kd)` to KIBA
+labels that were already on the pKd scale. This compressed the label distribution:
+
+| Quantity | Incorrect transformed labels | Correct raw KIBA labels |
+|---|---:|---:|
+| Mean | 7.9321 | 11.7200 |
+| Standard deviation | 0.0306 | 0.8363 |
+| Minimum | 7.7645 | 1.1000 |
+| Maximum | 8.9586 | 17.2002 |
+
+The transformed run's out-of-fold MSE of 0.005118 was therefore misleading. A
+constant-mean predictor achieved MSE 0.000935 and RMSE 0.030578, substantially
+better than the model. An oracle target-mean diagnostic reached CI 0.686, showing
+that useful target-level signal exists in the raw labels.
+
+The corrected six-fold run uses `--no-log-transform`, excludes the single zero
+sentinel, and preserves the original benchmark artifacts for audit.
+
+## DeepDTA seed stability
+
+The selected DeepDTA configuration does not show prediction collapse:
+
+| Seed | Prediction std | Pearson r | Test CI |
+|---|---:|---:|---:|
+| 42 | 0.7962 | 0.8266 | 0.8809 |
+| 123 | 0.7875 | 0.8213 | 0.8791 |
+| 456 | 0.7615 | 0.8174 | 0.8815 |
+
+No DeepDTA architecture change is indicated by this audit.
+
+## DeepDTAGen affinity and generation limitations
+
+The corrected conditional pilot improved generation validity but affinity remained
+below the official reference. The previous frozen affinity proxy was also
+saturated around 11.4–11.9 for both conditional and unconditional outputs, so it
+did not establish target enrichment.
+
+Two validation-only conditional runs are now in progress:
+
+1. Corrected ChEMBL initialization with the existing training recipe.
+2. Corrected ChEMBL initialization plus official KIBA protein-CNN/affinity-head
+   weights.
+
+Separate held-out affinity scorers are being prepared for the target-held-out and
+drug-held-out fit partitions. These scorers are trained from scratch without
+access to benchmark partitions.
+
+## Repair gates
+
+- GraphDTA: corrected raw-pKd six-fold CI must materially improve over chance and
+  the constant baseline.
+- DeepDTAGen: validation affinity must improve over the pilot without destroying
+  generation validity.
+- Generation: a separately trained held-out scorer must show target-specific
+  enrichment before de novo claims or scale-up.

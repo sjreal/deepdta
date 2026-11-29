@@ -1,5 +1,10 @@
 # GraphDTA KIBA six-fold results
 
+> **Superseded diagnostic run:** this run incorrectly applied the Davis log
+> transform to KIBA labels that were already pKd values. Its low MSE is not
+> comparable to standard KIBA results. See `docs/DIAGNOSTIC_AUDIT.md` and the
+> corrected raw-pKd rerun for valid comparisons.
+
 ## Protocol
 
 - Dataset: 118,253 finite KIBA affinity pairs after `9 - log10(Kd)`.

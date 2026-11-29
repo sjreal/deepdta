@@ -1,0 +1,19 @@
+{
+  "id": "siddharthjainreal/deepdtagen-conditional-corrected-t4x2",
+  "title": "DeepDTAGen Conditional Corrected T4x2",
+  "code_file": "run_conditional.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-pretrain-corrected30-model",
+    "siddharthjainreal/deepdta-kiba-generation-splits",
+    "siddharthjainreal/deepdta-kiba-affinity-scorer"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

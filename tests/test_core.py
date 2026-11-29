@@ -126,7 +126,7 @@ class AffinityProtocolTests(unittest.TestCase):
         seen = set()
         total = 0
         for fold_index in range(6):
-            data = load_graphdta_data("data/kiba", seed=42, fold_index=fold_index, num_folds=6)
+            data = load_graphdta_data("data/kiba", seed=42, log_transform=False, fold_index=fold_index, num_folds=6)
             test_pairs = set(zip(data["test"][0].tolist(), data["test"][1].tolist()))
             self.assertFalse(seen & test_pairs)
             seen |= test_pairs
@@ -138,9 +138,8 @@ class AffinityProtocolTests(unittest.TestCase):
             self.assertFalse(test_pairs & val_pairs)
         self.assertEqual(total, len(seen))
         Y = pickle.loads(Path("data/kiba/Y").read_bytes(), encoding="latin1")
-        with np.errstate(divide="ignore"):
-            transformed = 9.0 - np.log10(np.asarray(Y, dtype=np.float64))
-        self.assertEqual(total, int(np.sum(np.isfinite(transformed))))
+        raw = np.asarray(Y, dtype=np.float64)
+        self.assertEqual(total, int(np.sum(np.isfinite(raw) & (raw > 0))))
 
 
 class GenerationMetricTests(unittest.TestCase):

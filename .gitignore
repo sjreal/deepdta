@@ -35,10 +35,14 @@ kaggle/kiba_benchmark_output/
 kaggle/pretrain_corrected_output/
 kaggle/graphdta_kiba_output/
 kaggle/deepdta_seed_output/
+kaggle/graphdta_kiba_raw_output/
+kaggle/conditional_corrected_output/
+kaggle/heldout_affinity_output/
 
 # Large pretraining and fine-tuning checkpoint staging
 data/deepdtagen_pretrain_checkpoint/
 data/deepdtagen_pretrain30_model/
+data/deepdtagen_pretrain_corrected30_model/
 kaggle/pretrain_checkpoint_dataset/latest.pt
 kaggle/pretrain30_model_dataset/model.pt
 kaggle/kiba_affinity_dataset/deepdtagen_model_kiba.pth

@@ -66,7 +66,7 @@ Status: complete. The selected configuration was confirmed with seeds 42, 123, a
 
 ## Phase 2 - GraphDTA
 
-Status: Davis ASHA and deterministic KIBA six-fold evaluation are complete. Davis test CI was 0.865084. KIBA out-of-fold CI was 0.532867, indicating weak pair-level ranking despite low MSE. See `kaggle/GRAPH_DTA_KIBA_SIXFOLD_RESULTS.md`.
+Status: Davis ASHA is complete. The first KIBA six-fold diagnostic exposed an incorrect double log transform; KIBA labels were already pKd, compressing std from 0.836 to 0.031 and making a constant baseline outperform the model. A corrected raw-pKd six-fold run is in progress. See `docs/DIAGNOSTIC_AUDIT.md`.
 
 - Build and cache RDKit graphs for Davis and KIBA.
 - Implement GIN drug encoder, CNN protein encoder, attention fusion, and affinity head.

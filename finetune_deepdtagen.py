@@ -202,6 +202,7 @@ def main() -> None:
     parser.add_argument("--test-csv", type=Path, default=Path("test.csv"))
     parser.add_argument("--skip-test", action="store_true")
     parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--affinity-checkpoint", type=Path, default=None)
     parser.add_argument("--tokenizer", type=Path, default=None)
     parser.add_argument("--cache-dir", type=Path, default=None)
     parser.add_argument("--epochs", type=int, default=30)
@@ -244,6 +245,8 @@ def main() -> None:
     ckpt = torch.load(run_dir / "latest.pt", map_location="cpu", weights_only=False) if not fresh else None
     if ckpt:
         args.limit = ckpt["config"].get("limit", args.limit)
+        saved_affinity_checkpoint = ckpt["config"].get("affinity_checkpoint")
+        args.affinity_checkpoint = Path(saved_affinity_checkpoint) if saved_affinity_checkpoint else None
         for key in ("train_csv", "val_csv", "test_csv"):
             saved = ckpt["config"].get(key)
             if saved is not None:
@@ -289,6 +292,12 @@ def main() -> None:
     core = DeepDTAGenGenerative(tokenizer, transformer_dropout=0.0 if device.type == "mps" else 0.1)
     initial = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     core.load_state_dict(initial.get("model", initial), strict=True)
+    if args.affinity_checkpoint is not None:
+        affinity_state = torch.load(args.affinity_checkpoint, map_location="cpu", weights_only=False)
+        affinity_state = affinity_state.get("model", affinity_state)
+        core.cnn.load_state_dict({key.removeprefix("cnn."): value for key, value in affinity_state.items() if key.startswith("cnn.")}, strict=True)
+        core.fc.load_state_dict({key.removeprefix("fc."): value for key, value in affinity_state.items() if key.startswith("fc.")}, strict=True)
+        print(f"Initialized protein CNN and affinity head from {args.affinity_checkpoint}", flush=True)
     if args.freeze_epochs > 0:
         for module in (core.encoder, core.cnn, core.dencoder, core.decoder, core.word_pred, core.word_embed):
             for parameter in module.parameters():
@@ -338,6 +347,7 @@ def main() -> None:
         "train_drugs_sha256": values_sha256(row["compound_iso_smiles"] for row in train_data.rows),
         "train_targets_sha256": values_sha256(row["target_sequence"] for row in train_data.rows),
         "checkpoint": str(args.checkpoint),
+        "affinity_checkpoint": str(args.affinity_checkpoint) if args.affinity_checkpoint is not None else None,
         "device": str(device),
         "data_parallel": [0, 1] if device.type == "cuda" else None,
         "amp": use_amp,

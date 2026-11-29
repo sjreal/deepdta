@@ -1,0 +1,236 @@
+"""Train a held-out DeepDTAGen affinity scorer on a generation-benchmark fit split."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import random
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+
+from deepdta.cache_identity import values_sha256
+from deepdta.conditional_data import DeepDTAGenPairDataset
+from deepdta.deepdtagen import DeepDTAGenAffinity
+from deepdta.deepdtagen_generation import load_tokenizer
+from deepdta.graphdta import GraphDTADataParallel
+from deepdta.metrics import concordance_index, rmse
+from train_davis import RunLogger
+from train_graphdta import log_gpu_stats, query_gpu_stats
+
+
+def underlying(model: nn.Module) -> nn.Module:
+    return model.module if isinstance(model, nn.DataParallel) else model
+
+
+def save_checkpoint(path: Path, model, opt, scheduler, scaler, **state) -> None:
+    payload = {
+        "model": underlying(model).state_dict(),
+        "optimizer": opt.state_dict(),
+        "scheduler": scheduler.state_dict(),
+        "scaler": scaler.state_dict(),
+        **state,
+    }
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    torch.save(payload, tmp)
+    os.replace(tmp, path)
+
+
+@torch.no_grad()
+def evaluate(model, dataset: DeepDTAGenPairDataset, device: torch.device, batch_size: int):
+    model.eval()
+    predictions, targets = [], []
+    total_loss = 0.0
+    count = 0
+    devices_seen: set[int] = set()
+    loss_fn = nn.MSELoss(reduction="sum")
+    for start in range(0, len(dataset), batch_size):
+        indices = np.arange(start, min(start + batch_size, len(dataset)))
+        x, edge_index, batch, _, target, affinity, _ = dataset.batch(indices, device=device)
+        DeepDTAGenAffinity._forward_devices.clear()
+        with torch.autocast(device_type="cuda", dtype=torch.float16):
+            prediction = model(x, edge_index, batch, target).float().squeeze(1)
+        total_loss += loss_fn(prediction, affinity).item()
+        devices_seen.update(DeepDTAGenAffinity._forward_devices)
+        predictions.append(prediction.cpu().numpy())
+        targets.append(affinity.cpu().numpy())
+        count += len(indices)
+    if device.type == "cuda" and sorted(devices_seen) != [0, 1]:
+        raise RuntimeError(f"Validation used GPUs {sorted(devices_seen)}")
+    y_pred = np.concatenate(predictions)
+    y_true = np.concatenate(targets)
+    return {
+        "mse": total_loss / count,
+        "rmse": rmse(y_true, y_pred),
+        "ci": concordance_index(y_true, y_pred),
+        "pairs": count,
+    }, sorted(devices_seen)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--tokenizer", type=Path, required=True)
+    parser.add_argument("--cache-dir", type=Path, required=True)
+    parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--epochs", type=int, default=40)
+    parser.add_argument("--batch-size", type=int, default=128)
+    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--weight-decay", type=float, default=1e-4)
+    parser.add_argument("--patience", type=int, default=8)
+    parser.add_argument("--min-delta", type=float, default=0.002)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+
+    if not torch.cuda.is_available() or torch.cuda.device_count() != 2:
+        raise RuntimeError("Held-out affinity scorer training requires exactly two CUDA GPUs")
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+    torch.cuda.manual_seed_all(args.seed)
+    tokenizer = load_tokenizer(args.tokenizer)
+    train_data = DeepDTAGenPairDataset(args.data_dir / "fit.csv", tokenizer, args.cache_dir / "fit.pt")
+    val_data = DeepDTAGenPairDataset(args.data_dir / "validation.csv", tokenizer, args.cache_dir / "validation.pt")
+    model = GraphDTADataParallel(DeepDTAGenAffinity().cuda(0), device_ids=[0, 1], output_device=0)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode="min", factor=0.5, patience=3, min_lr=1e-5)
+    scaler = torch.amp.GradScaler("cuda", enabled=True)
+    loss_fn = nn.MSELoss()
+    rng = np.random.default_rng(args.seed)
+    logger = RunLogger(args.run_dir, fresh=not (args.run_dir / "latest.pt").exists())
+    started_at = time.perf_counter()
+    completed_epoch = 0
+    best_val, best_epoch = float("inf"), 0
+    global_step = 0
+    gpu_rows: list[dict] = []
+    config = {
+        "model": "DeepDTAGen held-out affinity scorer",
+        "data_dir": str(args.data_dir),
+        "fit_csv_sha256": train_data.csv_sha256,
+        "validation_csv_sha256": val_data.csv_sha256,
+        "tokenizer_sha256": train_data.tokenizer_sha256,
+        "train_drugs_sha256": values_sha256(row["compound_iso_smiles"] for row in train_data.rows),
+        "train_targets_sha256": values_sha256(row["target_sequence"] for row in train_data.rows),
+        "epochs": args.epochs,
+        "batch_size": args.batch_size,
+        "lr": args.lr,
+        "weight_decay": args.weight_decay,
+        "patience": args.patience,
+        "min_delta": args.min_delta,
+        "seed": args.seed,
+        "train_pairs": len(train_data),
+        "val_pairs": len(val_data),
+        "python": sys.version.split()[0],
+        "torch": torch.__version__,
+        "numpy": np.__version__,
+        "platform": platform.platform(),
+    }
+    (args.run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n")
+    logger.session(event="start", target_epoch=args.epochs, device="cuda:0,cuda:1")
+    print(json.dumps(config, indent=2), flush=True)
+
+    def checkpoint_state() -> dict:
+        return {
+            "epoch": completed_epoch,
+            "best_val": best_val,
+            "best_epoch": best_epoch,
+            "global_step": global_step,
+            "batch_rng": rng.bit_generator.state,
+            "torch_rng": torch.get_rng_state(),
+            "cuda_rng": torch.cuda.get_rng_state_all(),
+            "python_rng": random.getstate(),
+            "numpy_rng": np.random.get_state(),
+            "config": config,
+        }
+
+    try:
+        for epoch in range(1, args.epochs + 1):
+            model.train()
+            order = rng.permutation(len(train_data))
+            epoch_loss = 0.0
+            count = 0
+            epoch_started = time.perf_counter()
+            for step, start in enumerate(range(0, len(order), args.batch_size), start=1):
+                selection = order[start : start + args.batch_size]
+                selected = train_data.subset(selection)
+                x, edge_index, batch, _, target, affinity, _ = selected.batch(np.arange(len(selection)), device="cuda")
+                DeepDTAGenAffinity._forward_devices.clear()
+                optimizer.zero_grad(set_to_none=True)
+                with torch.autocast(device_type="cuda", dtype=torch.float16):
+                    prediction = model(x, edge_index, batch, target).float().squeeze(1)
+                    loss = loss_fn(prediction, affinity)
+                if not torch.isfinite(loss).item():
+                    raise FloatingPointError(f"Non-finite affinity loss at epoch {epoch} step {step}")
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scaler.step(optimizer)
+                scaler.update()
+                torch.cuda.synchronize()
+                devices = sorted(set(DeepDTAGenAffinity._forward_devices))
+                if devices != [0, 1]:
+                    raise RuntimeError(f"Training step used GPUs {devices}")
+                bs = len(selection)
+                epoch_loss += loss.item() * bs
+                count += bs
+                global_step += 1
+                logger.step(
+                    epoch=epoch, step=step, global_step=global_step, loss=round(loss.item(), 6),
+                    lr=optimizer.param_groups[0]["lr"], grad_scale=round(scaler.get_scale(), 2),
+                    grad_norm=round(float(grad_norm.item()), 5), samples=bs,
+                    forward_devices=devices, elapsed_s=round(time.perf_counter() - started_at, 2),
+                )
+                if global_step % 25 == 0:
+                    rows = query_gpu_stats()
+                    gpu_rows.extend(rows)
+                    log_gpu_stats(logger, rows, time.perf_counter() - started_at)
+            val_metrics, val_devices = evaluate(model, val_data, torch.device("cuda"), args.batch_size)
+            scheduler.step(val_metrics["mse"])
+            completed_epoch = epoch
+            is_best = val_metrics["mse"] < best_val - args.min_delta
+            if is_best:
+                best_val, best_epoch = val_metrics["mse"], epoch
+                save_checkpoint(args.run_dir / "best.pt", model, optimizer, scheduler, scaler, **checkpoint_state())
+            epoch_seconds = time.perf_counter() - epoch_started
+            logger.epoch(
+                epoch=epoch, train_loss=round(epoch_loss / count, 6), val_loss=round(val_metrics["mse"], 6),
+                val_rmse=round(val_metrics["rmse"], 6), val_ci=round(val_metrics["ci"], 6),
+                epoch_s=round(epoch_seconds, 2), lr_after_scheduler=optimizer.param_groups[0]["lr"],
+                is_best=is_best, best_val_so_far=round(best_val, 6) if is_best else None,
+                val_forward_devices=val_devices,
+            )
+            print(f"epoch {epoch:2d}/{args.epochs} train {epoch_loss/count:.4f} val {val_metrics['mse']:.4f} rmse {val_metrics['rmse']:.4f} ci {val_metrics['ci']:.4f} {epoch_seconds:.1f}s{' *best*' if is_best else ''}", flush=True)
+            if epoch % 5 == 0:
+                save_checkpoint(args.run_dir / "latest.pt", model, optimizer, scheduler, scaler, **checkpoint_state())
+            if epoch - best_epoch >= args.patience:
+                print(f"early stopping after {args.patience} non-improving epochs", flush=True)
+                break
+        save_checkpoint(args.run_dir / "latest.pt", model, optimizer, scheduler, scaler, **checkpoint_state())
+        metrics = {
+            **config,
+            "best_epoch": best_epoch,
+            "last_epoch": completed_epoch,
+            "best_val_loss": best_val,
+            "elapsed_s": time.perf_counter() - started_at,
+            "gpu_samples": gpu_rows,
+        }
+        (args.run_dir / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
+        logger.session(event="complete", **metrics)
+        print(json.dumps(metrics, indent=2), flush=True)
+    except BaseException as exc:
+        (args.run_dir / "error.json").write_text(json.dumps({"error": str(exc), "ts": datetime.now(UTC).isoformat()}, indent=2) + "\n")
+        logger.session(event="error", error=str(exc), last_epoch=completed_epoch)
+        raise
+    finally:
+        logger.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -24,12 +24,10 @@ The current official repository helper adds unknown indicators that produce 81 f
 
 ## Kaggle six-fold KIBA evaluation
 
-Status: complete. Six deterministic folds were trained and selected on validation
-MSE. The corrected out-of-fold aggregate covers 118,253 transformed-finite pairs:
-MSE 0.005118, RMSE 0.071541, CI 0.532867. All 68,607 logged steps used both GPUs
-and had finite losses. The near-chance CI indicates weak pair-level ranking
-despite low MSE, so this is not a successful paper-level KIBA result. See
-`kaggle/GRAPH_DTA_KIBA_SIXFOLD_RESULTS.md`.
+Status: the first six-fold diagnostic run is complete but invalid for KIBA
+comparison because the Davis log transform was applied to already-pKd KIBA
+labels. A constant baseline outperformed the model after this compression. A
+corrected raw-pKd six-fold run is in progress. See `docs/DIAGNOSTIC_AUDIT.md`.
 
 ## Kaggle tuning
 

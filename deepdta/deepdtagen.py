@@ -10,6 +10,7 @@ state-dict key names.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 import torch
 from torch import nn
@@ -148,6 +149,8 @@ class FC(nn.Module):
 class DeepDTAGenAffinity(nn.Module):
     """Affinity-only view of the official multitask DeepDTAGen checkpoint."""
 
+    _forward_devices: ClassVar[list[int]] = []
+
     def __init__(self) -> None:
         super().__init__()
         self.encoder = Encoder()
@@ -155,6 +158,8 @@ class DeepDTAGenAffinity(nn.Module):
         self.fc = FC()
 
     def forward(self, x: torch.Tensor, edge_index: torch.Tensor, batch: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        if x.is_cuda:
+            DeepDTAGenAffinity._forward_devices.append(torch.cuda.current_device())
         drug = self.encoder.forward_affinity(x, edge_index, batch)
         protein = self.cnn(target)
         return self.fc(drug, protein)
