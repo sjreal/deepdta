@@ -316,8 +316,9 @@ target/drug-held-out protocols, but validation target rank remained at chance
 target-enrichment gate therefore also fails. See
 `kaggle/HELDOUT_AFFINITY_RESULTS.md`. A dual-T4 scorer repair with an auxiliary
 target-ranking loss improved regression but still failed specificity (pairwise
-accuracy 41.5% target-held-out; target rank 5.5/10). A verified same-drug
-multi-target triplet scorer repair is now queued.
+accuracy 41.5% target-held-out; target rank 5.5/10). The verified same-drug
+triplet repair reached 84.1% triplet accuracy but still failed global target
+enrichment (target rank 5.5/10).
 
 `prepare_kiba_generation_benchmarks.py` creates group-disjoint target-held-out
 and drug-held-out fit/validation/benchmark splits. `benchmark_generation.py`

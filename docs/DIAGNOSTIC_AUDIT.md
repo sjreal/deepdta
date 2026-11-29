@@ -64,8 +64,9 @@ had mean target rank 5.5/10, with own-minus-other score differences near zero.
 The target-enrichment gate therefore fails despite useful global affinity
 ranking. A validation-only scorer repair with an auxiliary pairwise target-ranking
 loss improved regression but still failed specificity (41.5% target-held-out
-pairwise accuracy; target rank 5.5/10). A verified same-drug multi-target
-triplet repair is queued. See `kaggle/HELDOUT_AFFINITY_RESULTS.md`.
+pairwise accuracy; target rank 5.5/10). The verified same-drug multi-target
+triplet repair reached 84.1% triplet accuracy but still failed global target
+enrichment (target rank 5.5/10). See `kaggle/HELDOUT_AFFINITY_RESULTS.md`.
 
 Separate held-out affinity scorers are being prepared for the target-held-out and
 drug-held-out fit partitions. These scorers are trained from scratch without

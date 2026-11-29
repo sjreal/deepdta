@@ -92,3 +92,31 @@ cross-target negatives.
 
 Artifacts: `kaggle/heldout_target_ranking_output/heldout_target_ranking_scorers/`
 and `kaggle/target_enrichment_validation/target_ranking_per_target.csv`.
+
+## Verified same-drug target-triplet repair
+
+The final scorer repair used verified triplets: for each drug, a measured
+high-affinity target was paired with a measured lower-affinity target. Random
+cross-target negatives were not used.
+
+| Mode | Train triplets | Validation triplets | Best epoch | Val MSE | Val CI | Triplet accuracy |
+|---|---:|---:|---:|---:|---:|---:|
+| Target-held-out | 1,853 | 924 | 23 | 0.614089 | 0.639639 | **84.09%** |
+| Drug-held-out | 1,403 | 92 | 26 | 0.741067 | 0.680604 | **77.17%** |
+
+All 38,236 steps used both T4s with finite losses, and both checkpoints are
+finite. Triplet ordering improved substantially, but global regression worsened,
+especially for drug-held-out MSE.
+
+The target-held-out validation enrichment rerun still showed:
+
+- conditional own-minus-other score difference: **-0.000774**;
+- mean conditioned-target rank: **5.5/10**;
+- rank-1 target fraction: **10%**;
+- known-drug own-minus-other score difference: **-0.000352**.
+
+The triplet objective learned extreme high/low pair ordering but not global
+target specificity. **The target-enrichment gate still fails.**
+
+Artifacts: `kaggle/heldout_target_triplet_output/heldout_target_triplet_scorers/`
+and `kaggle/target_enrichment_validation/target_triplet_per_target.csv`.

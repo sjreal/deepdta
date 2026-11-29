@@ -37,7 +37,8 @@ had only 8/256 valid molecules, limiting conditional/unconditional comparisons.
 Do not describe these scores as evidence of target-specific binding, selectivity,
 or de novo binder discovery. A target-ranking scorer repair improved regression
 but still failed specificity (41.5% target-held-out pairwise accuracy; target
-rank 5.5/10). A verified same-drug multi-target triplet repair is queued.
+rank 5.5/10). The verified same-drug triplet repair reached 84.1% triplet
+accuracy but still failed global target enrichment.
 
 ## Artifacts
 
