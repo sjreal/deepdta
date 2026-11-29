@@ -56,7 +56,7 @@ reached 100% novelty among valid outputs but only 2.34–4.69% validity, confirm
 a validity/novelty trade-off rather than a solved conditioning path. Seed/prior
 interpolation reached only 3.91–7.03% validity. The selective training repair
 then found a beta-0.05 epoch with 71.09% validity and 63.74% novelty, but flawed
-checkpoint selection discarded its weights. The first gate-aware rerun found no exact pass; a 256-sample rerun with fallback checkpoint preservation is queued.
+checkpoint selection discarded its weights. The final 256-sample rerun preserved epoch 3 as the closest checkpoint (67.19% validity, 70.41% novelty), but no epoch passed every gate. Work stopped after the two requested final runs; confirmation and scale-up remain blocked.
 
 The separate held-out scorers beat constant baselines but did not learn
 target-specific enrichment: known validation drugs and generated molecules both

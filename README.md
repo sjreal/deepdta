@@ -306,9 +306,11 @@ produced byte-identical seed-based outputs. Latent-prior generation reached
 100% novelty among valid outputs but only 2.34–4.69% validity. The selective
 dual-T4 repair found a passing beta-0.05 epoch (71.1% validity, 63.7% novelty),
 but flawed checkpoint selection discarded its weights. The first gate-aware
-rerun found no exact pass, so a 256-sample rerun with fallback checkpoint
-preservation is queued. See `kaggle/DECODING_VALIDATION_RESULTS.md` and
-`kaggle/SELECTIVE_REPAIR_RESULTS.md`.
+rerun found no exact pass. The final 256-sample run selected epoch 3 with 67.19%
+validity and 70.41% novelty, still below the validity gate. Work stopped after
+the two requested final runs; no confirmation or scale-up was performed. See
+`kaggle/DECODING_VALIDATION_RESULTS.md`, `kaggle/SELECTIVE_REPAIR_RESULTS.md`, and
+`kaggle/REPAIR_FINAL_STATUS.md`.
 
 Separate held-out affinity scorers achieved validation MSE 0.5958/0.5712 for
 target/drug-held-out protocols, but validation target rank remained at chance

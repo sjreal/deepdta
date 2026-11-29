@@ -47,8 +47,24 @@ written `segment_complete`.
 
 All 9,496 logged steps used both GPUs with finite losses; maximum sampled
 utilization was 89%/87%. Selection now preserves the closest failing checkpoint
-for audit while ranking every passing epoch above it. A 256-validation-sample
-rerun is queued to reduce gate noise.
+for audit while ranking every passing epoch above it. The final
+256-validation-sample rerun completed 11 epochs and again found no exact pass.
+
+| Epoch | Val MSE | Val CI | Validity | Novelty | Mean QED | Mean SA |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 0.675295 | 0.664988 | **67.19%** | **70.41%** | **0.607** | **2.571** |
+| 4 | 0.672453 | 0.659866 | **74.61%** | 45.25% | 0.588 | 2.738 |
+| 8 | 0.674464 | 0.665972 | 82.42% | 7.77% | 0.568 | 2.664 |
+| 11 | 0.674995 | 0.666792 | 80.86% | 3.16% | 0.563 | 2.676 |
+
+Epoch 3 was preserved as the closest failing checkpoint. It passes novelty,
+QED, and SA but misses the 70% validity threshold. Epoch 4 passes validity but
+misses the 50% novelty threshold. No epoch passes all gates.
+
+All 13,057 logged steps used both GPUs with finite losses; maximum sampled
+utilization was 95%/89%. The selected checkpoint contains zero non-finite
+tensors. Work stopped after this run as requested; no confirmation or scale-up
+was performed.
 
 ## Numerical and GPU audit
 
@@ -61,8 +77,12 @@ rerun is queued to reduce gate noise.
 
 ## Decision
 
-The original selective checkpoints do not advance because their saved epochs
-fail generation quality. The passing epoch-3 diagnostic justifies one gated
-rerun, not confirmation or scale-up.
+No selective checkpoint advances because no epoch passes all generation gates.
+The final two requested runs are complete, and work is stopped without
+confirmation or scale-up.
 
-Artifacts: `kaggle/deepdtagen_selective_repair_output/deepdtagen_selective_repair/`.
+Artifacts:
+
+- `kaggle/deepdtagen_selective_repair_output/deepdtagen_selective_repair/`
+- `kaggle/deepdtagen_selective_gated_repair_output/deepdtagen_selective_gated_repair/`
+- `kaggle/deepdtagen_selective_gated256_output/deepdtagen_selective_gated256/`
