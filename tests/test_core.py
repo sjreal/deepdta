@@ -27,7 +27,7 @@ from prepare_kiba_generation_benchmarks import grouped_split
 from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
 from finetune_deepdtagen import checkpoint_selection_score, unfreeze_parameters
-from train_heldout_affinity import save_checkpoint
+from train_heldout_affinity import save_checkpoint, target_ranking_loss
 from tune_generation_decoding import decoding_gate, decoding_objective, select_decoding_result
 
 
@@ -224,6 +224,15 @@ class BenchmarkSplitTests(unittest.TestCase):
         self.assertFalse(grouped["validation"] & grouped["benchmark"])
         self.assertEqual(set.union(*grouped.values()), set("CDEFGH"))
         self.assertEqual(sum(counts[name] for name in ("fit_groups", "validation_groups", "benchmark_groups")), 6)
+
+
+class TargetRankingLossTests(unittest.TestCase):
+    def test_correct_target_order_has_lower_loss(self) -> None:
+        affinity = torch.tensor([12.0, 8.0])
+        correct = target_ranking_loss(torch.tensor([2.0, 1.0]), torch.tensor([0.0, 3.0]), affinity, 0.5)
+        reversed_order = target_ranking_loss(torch.tensor([0.0, 3.0]), torch.tensor([2.0, 1.0]), affinity, 0.5)
+        self.assertLess(correct.item(), reversed_order.item())
+        self.assertTrue(torch.isfinite(correct))
 
 
 class CheckpointSelectionTests(unittest.TestCase):

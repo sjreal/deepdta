@@ -37,6 +37,14 @@ def underlying(model: nn.Module) -> nn.Module:
     return model.module if isinstance(model, nn.DataParallel) else model
 
 
+def target_ranking_loss(prediction: torch.Tensor, negative_prediction: torch.Tensor, affinity: torch.Tensor, margin: float) -> torch.Tensor:
+    centered = affinity - affinity.mean()
+    scale = affinity.std(unbiased=False).clamp_min(1e-6)
+    weights = torch.sigmoid(centered / scale)
+    pairwise = nn.functional.softplus(-(prediction - negative_prediction) / margin)
+    return (pairwise * weights).sum() / weights.sum().clamp_min(1e-6)
+
+
 def save_checkpoint(path: Path, model, opt, scheduler, scaler, **state) -> None:
     payload = {
         "model": underlying(model).state_dict(),
@@ -51,10 +59,11 @@ def save_checkpoint(path: Path, model, opt, scheduler, scaler, **state) -> None:
 
 
 @torch.no_grad()
-def evaluate(model, dataset: DeepDTAGenPairDataset, device: torch.device, batch_size: int):
+def evaluate(model, dataset: DeepDTAGenPairDataset, device: torch.device, batch_size: int, ranking_weight: float = 0.0):
     model.eval()
     predictions, targets = [], []
     total_loss = 0.0
+    total_pairwise_correct = total_pairwise_count = 0
     count = 0
     devices_seen: set[int] = set()
     loss_fn = nn.MSELoss(reduction="sum")
@@ -66,19 +75,33 @@ def evaluate(model, dataset: DeepDTAGenPairDataset, device: torch.device, batch_
             prediction = model(x, edge_index, batch, target).float().squeeze(1)
         total_loss += loss_fn(prediction, affinity).item()
         devices_seen.update(DeepDTAGenAffinity._forward_devices)
+        pairwise_correct = pairwise_count = 0
+        if ranking_weight > 0 and len(indices) > 1:
+            DeepDTAGenAffinity._forward_devices.clear()
+            with torch.autocast(device_type="cuda", dtype=torch.float16):
+                negative_prediction = model(x, edge_index, batch, torch.roll(target, shifts=1, dims=0)).float().squeeze(1)
+            devices_seen.update(DeepDTAGenAffinity._forward_devices)
+            pairwise_correct = int((prediction > negative_prediction).sum().item())
+            pairwise_count = len(indices)
         predictions.append(prediction.cpu().numpy())
         targets.append(affinity.cpu().numpy())
         count += len(indices)
+        if ranking_weight > 0:
+            total_pairwise_correct += pairwise_correct
+            total_pairwise_count += pairwise_count
     if device.type == "cuda" and sorted(devices_seen) != [0, 1]:
         raise RuntimeError(f"Validation used GPUs {sorted(devices_seen)}")
     y_pred = np.concatenate(predictions)
     y_true = np.concatenate(targets)
-    return {
+    metrics = {
         "mse": total_loss / count,
         "rmse": rmse(y_true, y_pred),
         "ci": concordance_index(y_true, y_pred),
         "pairs": count,
-    }, sorted(devices_seen)
+    }
+    if ranking_weight > 0:
+        metrics["target_pairwise_accuracy"] = total_pairwise_correct / total_pairwise_count if total_pairwise_count else float("nan")
+    return metrics, sorted(devices_seen)
 
 
 def main() -> None:
@@ -93,11 +116,15 @@ def main() -> None:
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--patience", type=int, default=8)
     parser.add_argument("--min-delta", type=float, default=0.002)
+    parser.add_argument("--target-ranking-weight", type=float, default=0.0)
+    parser.add_argument("--target-ranking-margin", type=float, default=0.5)
     parser.add_argument("--checkpoint-every", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if args.checkpoint_every < 1:
         parser.error("--checkpoint-every must be at least 1")
+    if args.target_ranking_weight < 0 or args.target_ranking_margin <= 0:
+        parser.error("target ranking weight must be non-negative and margin positive")
 
     if not torch.cuda.is_available() or torch.cuda.device_count() != 2:
         raise RuntimeError("Held-out affinity scorer training requires exactly two CUDA GPUs")
@@ -106,7 +133,7 @@ def main() -> None:
     checkpoint = torch.load(latest_path, map_location="cpu", weights_only=False) if latest_path.exists() else None
     if checkpoint is not None:
         saved_config = checkpoint["config"]
-        for key in ("epochs", "batch_size", "lr", "weight_decay", "patience", "min_delta", "checkpoint_every", "seed"):
+        for key in ("epochs", "batch_size", "lr", "weight_decay", "patience", "min_delta", "target_ranking_weight", "target_ranking_margin", "checkpoint_every", "seed"):
             saved_value = saved_config.get(key, getattr(args, key))
             if getattr(args, key) != saved_value:
                 print(f"restoring {key}={saved_value} from checkpoint", flush=True)
@@ -173,6 +200,8 @@ def main() -> None:
         "weight_decay": args.weight_decay,
         "patience": args.patience,
         "min_delta": args.min_delta,
+        "target_ranking_weight": args.target_ranking_weight,
+        "target_ranking_margin": args.target_ranking_margin,
         "checkpoint_every": args.checkpoint_every,
         "seed": args.seed,
         "train_pairs": len(train_data),
@@ -218,7 +247,13 @@ def main() -> None:
                 optimizer.zero_grad(set_to_none=True)
                 with torch.autocast(device_type="cuda", dtype=torch.float16):
                     prediction = model(x, edge_index, batch, target).float().squeeze(1)
-                    loss = loss_fn(prediction, affinity)
+                    mse_loss = loss_fn(prediction, affinity)
+                    loss = mse_loss
+                    if args.target_ranking_weight > 0 and len(selection) > 1:
+                        DeepDTAGenAffinity._forward_devices.clear()
+                        negative_prediction = model(x, edge_index, batch, torch.roll(target, shifts=1, dims=0)).float().squeeze(1)
+                        ranking_loss = target_ranking_loss(prediction, negative_prediction, affinity, args.target_ranking_margin)
+                        loss = mse_loss + args.target_ranking_weight * ranking_loss
                 if not torch.isfinite(loss).item():
                     raise FloatingPointError(f"Non-finite affinity loss at epoch {epoch} step {step}")
                 scaler.scale(loss).backward()
@@ -244,7 +279,7 @@ def main() -> None:
                     rows = query_gpu_stats()
                     gpu_rows.extend(rows)
                     log_gpu_stats(logger, rows, time.perf_counter() - started_at)
-            val_metrics, val_devices = evaluate(model, val_data, torch.device("cuda"), args.batch_size)
+            val_metrics, val_devices = evaluate(model, val_data, torch.device("cuda"), args.batch_size, args.target_ranking_weight)
             scheduler.step(val_metrics["mse"])
             completed_epoch = epoch
             is_best = val_metrics["mse"] < best_val - args.min_delta
@@ -255,11 +290,13 @@ def main() -> None:
             logger.epoch(
                 epoch=epoch, train_loss=round(epoch_loss / count, 6), val_loss=round(val_metrics["mse"], 6),
                 val_rmse=round(val_metrics["rmse"], 6), val_ci=round(val_metrics["ci"], 6),
+                val_target_pairwise_accuracy=round(val_metrics["target_pairwise_accuracy"], 6) if "target_pairwise_accuracy" in val_metrics else None,
                 epoch_s=round(epoch_seconds, 2), lr_after_scheduler=optimizer.param_groups[0]["lr"],
                 is_best=is_best, best_val_so_far=round(best_val, 6) if is_best else None,
                 val_forward_devices=val_devices,
             )
-            print(f"epoch {epoch:2d}/{args.epochs} train {epoch_loss/count:.4f} val {val_metrics['mse']:.4f} rmse {val_metrics['rmse']:.4f} ci {val_metrics['ci']:.4f} {epoch_seconds:.1f}s{' *best*' if is_best else ''}", flush=True)
+            pairwise_text = f" pair {val_metrics['target_pairwise_accuracy']:.4f}" if "target_pairwise_accuracy" in val_metrics else ""
+            print(f"epoch {epoch:2d}/{args.epochs} train {epoch_loss/count:.4f} val {val_metrics['mse']:.4f} rmse {val_metrics['rmse']:.4f} ci {val_metrics['ci']:.4f}{pairwise_text} {epoch_seconds:.1f}s{' *best*' if is_best else ''}", flush=True)
             if epoch % args.checkpoint_every == 0:
                 save_checkpoint(args.run_dir / "latest.pt", model, optimizer, scheduler, scaler, **checkpoint_state())
             if epoch - best_epoch >= args.patience:
