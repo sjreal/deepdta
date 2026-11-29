@@ -433,6 +433,9 @@ Run `uv run analyze_lengths.py` to reproduce these figures.
 | `finetune_deepdtagen.py` | Target-conditioned KIBA multi-objective fine-tuning |
 | `prepare_kiba_generation_benchmarks.py` | Group-disjoint generation benchmark splits |
 | `benchmark_generation.py` | Conditional/unconditional held-out generation evaluation |
+| `tune_generation_decoding.py` | Validation-only decoding and affinity-conditioning sweep |
+| `train_heldout_affinity.py` | Resumable held-out affinity scorer training |
+| `analyze_target_enrichment.py` | Guarded validation target-specific enrichment analysis |
 | `make_pretrain_notebook.py` | One-chart-per-cell ChEMBL pretraining notebook |
 | `make_kiba_notebook.py` | One-chart-per-cell KIBA conditional pilot notebook |
 | `make_generation_benchmark_notebook.py` | One-chart-per-cell held-out generation notebook |

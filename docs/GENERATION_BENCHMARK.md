@@ -114,6 +114,30 @@ checkpoint, and pass `--affinity-scope held_out`. The benchmark refuses held-out
 scoring when those identities do not match. Use `--affinity-checkpoint` to
 select the scorer or `--skip-affinity` for generation-only metrics.
 
+### Validation target enrichment
+
+`analyze_target_enrichment.py` verifies the scorer's fit/validation/tokenizer
+hashes before scoring. For each held-out validation target it compares:
+
+- molecules generated for that target scored on the target versus other targets;
+- the same conditional molecules versus a shared unconditional set;
+- known validation drugs on their own target versus other targets.
+
+It reports macro target specificity, target rank, and the positive-target
+fraction. This is a validation diagnostic, not a benchmark claim.
+
+```bash
+uv run --no-project --python .venv-deepdtagen/bin/python \
+  analyze_target_enrichment.py \
+  --conditional-csv <validation-generated.csv> \
+  --unconditional-csv <validation-unconditional.csv> \
+  --reference-csv data/kiba_generation_benchmarks/target_held_out/validation.csv \
+  --fit-dir data/kiba_generation_benchmarks/target_held_out \
+  --checkpoint <heldout-scorer-best.pt> \
+  --tokenizer data/chembl50k/tokenizer.pkl \
+  --output logs/target_enrichment/per_target.csv
+```
+
 ## Commands
 
 ```bash

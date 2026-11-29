@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from analyze_target_enrichment import conditioned_target_rank, summarize_target_records
 from deepdta.cache_identity import (
     atomic_torch_save,
     file_sha256,
@@ -209,6 +210,42 @@ class DecodingSelectionTests(unittest.TestCase):
         self.assertEqual(selected["config"]["name"], "reconstruction")
         self.assertFalse(passed)
         self.assertFalse(decoding_gate(selected["metrics"]))
+
+
+class TargetEnrichmentTests(unittest.TestCase):
+    def test_conditioned_target_rank(self) -> None:
+        self.assertEqual(conditioned_target_rank(5.0, [4.0, 3.0]), 1)
+        self.assertEqual(conditioned_target_rank(4.0, [5.0, 3.0]), 2)
+
+    def test_macro_summary_uses_target_specificity(self) -> None:
+        records = [
+            {
+                "conditional_own_mean": 8.0,
+                "conditional_other_mean": 7.0,
+                "conditional_specificity": 1.0,
+                "conditional_target_rank": 1,
+                "conditional_vs_unconditional": 0.5,
+                "reference_specificity": 2.0,
+                "reference_target_rank": 1,
+                "conditional_minus_reference": -1.0,
+            },
+            {
+                "conditional_own_mean": 7.0,
+                "conditional_other_mean": 7.5,
+                "conditional_specificity": -0.5,
+                "conditional_target_rank": 3,
+                "conditional_vs_unconditional": -0.5,
+                "reference_specificity": 1.0,
+                "reference_target_rank": 2,
+                "conditional_minus_reference": -2.0,
+            },
+        ]
+        summary = summarize_target_records(records)
+        self.assertEqual(summary["targets"], 2)
+        self.assertAlmostEqual(summary["mean_conditional_specificity"], 0.25)
+        self.assertAlmostEqual(summary["fraction_conditional_specificity_positive"], 0.5)
+        self.assertAlmostEqual(summary["mean_conditional_target_rank"], 2.0)
+        self.assertAlmostEqual(summary["fraction_conditional_target_rank_one"], 0.5)
 
 
 class GenerationMetricTests(unittest.TestCase):

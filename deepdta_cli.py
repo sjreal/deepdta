@@ -159,6 +159,8 @@ def generate(args: argparse.Namespace) -> dict:
     rows = []
     for text, metric_row in zip(texts, metric_rows):
         row = {"raw_smiles": text, **metric_row}
+        if sequence:
+            row["target_sequence"] = sequence
         if args.lipinski and metric_row["valid"] and not metric_row["lipinski"]:
             continue
         if metric_row["valid"] and args.min_qed is not None and metric_row["qed"] < args.min_qed:
@@ -196,7 +198,7 @@ def generate(args: argparse.Namespace) -> dict:
 
     output = Path(args.output or "generated_molecules.csv")
     output.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["raw_smiles", "smiles", "valid", "qed", "sa", "lipinski", "nearest_tanimoto", "novel_train", "rerank_affinity"]
+    fields = ["raw_smiles", "smiles", "valid", "qed", "sa", "lipinski", "nearest_tanimoto", "novel_train", "target_sequence", "rerank_affinity"]
     with output.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
