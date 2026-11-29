@@ -35,8 +35,10 @@ differences were effectively zero. The unconditional generation baseline also
 had only 8/256 valid molecules, limiting conditional/unconditional comparisons.
 
 Do not describe these scores as evidence of target-specific binding, selectivity,
-or de novo binder discovery. A target-ranking scorer repair is queued and must
-pass the same validation gate before use in confirmation claims.
+or de novo binder discovery. A target-ranking scorer repair improved regression
+but still failed specificity (41.5% target-held-out pairwise accuracy; target
+rank 5.5/10). Verified same-drug multi-target triplets are needed before another
+attempt.
 
 ## Artifacts
 

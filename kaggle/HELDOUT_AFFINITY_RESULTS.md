@@ -66,3 +66,29 @@ diagnostics but cannot yet support target-specific de novo claims.
 
 Artifacts: `kaggle/target_enrichment_validation/per_target.csv` and
 `per_target.summary.json`.
+
+## Target-ranking scorer repair
+
+A second from-scratch scorer experiment added a 0.1-weight pairwise
+target-ranking loss with a 0.5 margin. Regression improved, but target
+specificity did not.
+
+| Mode | Baseline val MSE | Ranking val MSE | Baseline CI | Ranking CI | Ranking pairwise accuracy |
+|---|---:|---:|---:|---:|---:|
+| Target-held-out | 0.595818 | **0.591754** | 0.648786 | **0.658490** | **0.415047** |
+| Drug-held-out | 0.571206 | **0.540460** | 0.697431 | **0.709588** | **0.490690** |
+
+All 41,833 steps used both T4s with finite losses, and both checkpoints are
+finite. The target-held-out validation enrichment rerun still produced:
+
+- conditional own-minus-other score difference: **-0.000011**;
+- mean conditioned-target rank: **5.5/10**;
+- rank-1 target fraction: **10%**;
+- known-drug own-minus-other score difference: **0.000031**.
+
+The auxiliary loss therefore failed the specificity gate. A future scorer
+repair should use verified same-drug multi-target triplets rather than random
+cross-target negatives.
+
+Artifacts: `kaggle/heldout_target_ranking_output/heldout_target_ranking_scorers/`
+and `kaggle/target_enrichment_validation/target_ranking_per_target.csv`.
