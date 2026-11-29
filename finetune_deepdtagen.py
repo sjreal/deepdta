@@ -90,6 +90,22 @@ def base_model(model: nn.Module) -> DeepDTAGenGenerative:
     return model
 
 
+def unfreeze_parameters(core: DeepDTAGenGenerative, mode: str) -> None:
+    for parameter in core.parameters():
+        parameter.requires_grad_(False)
+    if mode == "all":
+        for parameter in core.parameters():
+            parameter.requires_grad_(True)
+        return
+    if mode != "latent_decoder":
+        raise ValueError(f"Unknown unfreeze mode: {mode}")
+    modules = (core.cnn, core.fc, core.dencoder, core.decoder, core.word_pred, core.encoder.mean, core.encoder.var, core.encoder.cond)
+    for module in modules:
+        for parameter in module.parameters():
+            parameter.requires_grad_(True)
+    core.zz_seg_encoding.requires_grad_(True)
+
+
 def save_checkpoint(path: Path, model, opt, scheduler, scaler, **state) -> None:
     payload = {
         "model": base_model(model).state_dict(),
@@ -213,6 +229,7 @@ def main() -> None:
     parser.add_argument("--affinity-weight", type=float, default=1.0)
     parser.add_argument("--lm-weight", type=float, default=1.0)
     parser.add_argument("--freeze-epochs", type=int, default=2)
+    parser.add_argument("--unfreeze-mode", choices=["all", "latent_decoder"], default="all")
     parser.add_argument("--patience", type=int, default=8)
     parser.add_argument("--min-delta", type=float, default=0.002)
     parser.add_argument("--checkpoint-every", type=int, default=1)
@@ -262,7 +279,7 @@ def main() -> None:
     test_data = None if args.skip_test else DeepDTAGenPairDataset(args.data_dir / args.test_csv, tokenizer, cache_dir / f"test-{cache_suffix}.pt", limit=args.limit)
 
     if ckpt:
-        for key in ("batch_size", "lr", "weight_decay", "beta", "affinity_weight", "lm_weight", "freeze_epochs", "patience", "min_delta", "generation_samples", "generation_every", "seed"):
+        for key in ("batch_size", "lr", "weight_decay", "beta", "affinity_weight", "lm_weight", "freeze_epochs", "unfreeze_mode", "patience", "min_delta", "generation_samples", "generation_every", "seed"):
             saved = ckpt["config"].get(key, getattr(args, key))
             if getattr(args, key) != saved:
                 setattr(args, key, saved)
@@ -302,6 +319,8 @@ def main() -> None:
         for module in (core.encoder, core.cnn, core.dencoder, core.decoder, core.word_pred, core.word_embed):
             for parameter in module.parameters():
                 parameter.requires_grad_(False)
+    elif args.unfreeze_mode != "all":
+        unfreeze_parameters(core, args.unfreeze_mode)
     module = ConditionalModule(core)
     if device.type == "cuda":
         model = ConditionalDataParallel(module.cuda(0), device_ids=[0, 1], output_device=0)
@@ -359,6 +378,7 @@ def main() -> None:
         "affinity_weight": args.affinity_weight,
         "lm_weight": args.lm_weight,
         "freeze_epochs": args.freeze_epochs,
+        "unfreeze_mode": args.unfreeze_mode,
         "patience": args.patience,
         "min_delta": args.min_delta,
         "generation_samples": args.generation_samples,
@@ -399,8 +419,7 @@ def main() -> None:
 
     train_smiles = {row["compound_iso_smiles"] for row in train_data.rows}
     if args.freeze_epochs and start_epoch > args.freeze_epochs:
-        for parameter in core.parameters():
-            parameter.requires_grad_(True)
+        unfreeze_parameters(core, args.unfreeze_mode)
 
     previous_segment_path = run_dir / "segment_metrics.json"
     previous_segment = json.loads(previous_segment_path.read_text()) if previous_segment_path.exists() else {}
@@ -410,9 +429,8 @@ def main() -> None:
         numerical_failure = False
         for epoch in range(start_epoch, args.epochs + 1):
             if args.freeze_epochs and epoch == args.freeze_epochs + 1:
-                for parameter in core.parameters():
-                    parameter.requires_grad_(True)
-                print("Unfroze all model parameters", flush=True)
+                unfreeze_parameters(core, args.unfreeze_mode)
+                print(f"Unfroze {args.unfreeze_mode} parameters", flush=True)
             model.train()
             order = rng.permutation(len(train_data))
             epoch_mse = epoch_lm_sum = epoch_lm_count = epoch_kl_sum = epoch_kl_count = 0.0

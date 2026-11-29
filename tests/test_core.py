@@ -25,6 +25,7 @@ from deepdta.pretrain_data import SMILESDataset
 from prepare_kiba_generation_benchmarks import grouped_split
 from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
+from finetune_deepdtagen import unfreeze_parameters
 from train_heldout_affinity import save_checkpoint
 from tune_generation_decoding import decoding_gate, decoding_objective, select_decoding_result
 
@@ -37,6 +38,18 @@ class TokenizerAndLossTests(unittest.TestCase):
     def test_unknown_token_uses_unk(self) -> None:
         tokens = self.tokenizer.parse("C[Xe]")
         self.assertEqual(tokens[2], self.tokenizer.s2i["<unk>"])
+
+    def test_selective_unfreeze_keeps_graph_extractor_frozen(self) -> None:
+        unfreeze_parameters(self.model, "latent_decoder")
+        self.assertFalse(self.model.encoder.GraphConv1.lin.weight.requires_grad)
+        self.assertFalse(self.model.encoder.Drug_FCs[0].weight.requires_grad)
+        self.assertFalse(self.model.word_embed.weight.requires_grad)
+        self.assertTrue(self.model.encoder.mean[0].weight.requires_grad)
+        self.assertTrue(self.model.encoder.cond.weight.requires_grad)
+        self.assertTrue(self.model.cnn.Protein_FC.weight.requires_grad)
+        self.assertTrue(self.model.fc.FC_layers[0].weight.requires_grad)
+        self.assertTrue(self.model.decoder.layers[0].self_attn.in_proj_weight.requires_grad)
+        self.assertTrue(self.model.word_pred[0].weight.requires_grad)
 
     def test_conditioned_latent_generation_preserves_batch(self) -> None:
         target = torch.zeros(2, 1000, dtype=torch.long)
