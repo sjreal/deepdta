@@ -54,8 +54,9 @@ values 7.0/11.5 produced byte-identical seed-based outputs. The generation gate
 therefore fails despite high validity. Target-conditioned latent-prior generation
 reached 100% novelty among valid outputs but only 2.34–4.69% validity, confirming
 a validity/novelty trade-off rather than a solved conditioning path. Seed/prior
-interpolation reached only 3.91–7.03% validity. A selective training repair is
-queued.
+interpolation reached only 3.91–7.03% validity. The selective training repair
+then found a beta-0.05 epoch with 71.09% validity and 63.74% novelty, but flawed
+checkpoint selection discarded its weights. A gate-aware rerun is queued.
 
 The separate held-out scorers beat constant baselines but did not learn
 target-specific enrichment: known validation drugs and generated molecules both

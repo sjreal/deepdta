@@ -303,8 +303,11 @@ but only 2.09–6.99% novelty versus fit, with median seed Tanimoto 1.0. No sett
 passed the 50% novelty gate; the model still reconstructs seed chemistry.
 Temperatures up to 2.0 did not improve novelty, and affinity values 7.0/11.5
 produced byte-identical seed-based outputs. Latent-prior generation reached
-100% novelty among valid outputs but only 2.34–4.69% validity. A selective
-dual-T4 repair is queued. See `kaggle/DECODING_VALIDATION_RESULTS.md`.
+100% novelty among valid outputs but only 2.34–4.69% validity. The selective
+dual-T4 repair found a passing beta-0.05 epoch (71.1% validity, 63.7% novelty),
+but flawed checkpoint selection discarded its weights. A gate-aware rerun is
+queued. See `kaggle/DECODING_VALIDATION_RESULTS.md` and
+`kaggle/SELECTIVE_REPAIR_RESULTS.md`.
 
 Separate held-out affinity scorers achieved validation MSE 0.5958/0.5712 for
 target/drug-held-out protocols, but validation target rank remained at chance
