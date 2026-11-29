@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import math
 import pickle
 import tempfile
 import unittest
@@ -26,7 +27,7 @@ from deepdta.pretrain_data import SMILESDataset
 from prepare_kiba_generation_benchmarks import grouped_split
 from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
-from finetune_deepdtagen import checkpoint_selection_score, unfreeze_parameters
+from finetune_deepdtagen import checkpoint_selection_score, generation_gate, unfreeze_parameters
 from train_heldout_affinity import build_target_triplets, save_checkpoint, target_ranking_loss
 from tune_generation_decoding import decoding_gate, decoding_objective, select_decoding_result
 
@@ -250,13 +251,22 @@ class TargetRankingLossTests(unittest.TestCase):
 
 
 class CheckpointSelectionTests(unittest.TestCase):
-    def test_mse_only_selection_is_unchanged(self) -> None:
-        self.assertEqual(checkpoint_selection_score(0.6, {"novelty": 0.9}, "mse", 1.0), 0.6)
+    @staticmethod
+    def generation(novelty: float, validity: float = 0.71) -> dict:
+        return {"novelty": novelty, "validity": validity, "mean_qed": 0.597, "mean_sa": 2.6}
 
-    def test_affinity_novelty_rewards_validation_novelty(self) -> None:
-        score = checkpoint_selection_score(0.65, {"novelty": 0.2}, "affinity_novelty", 1.0)
-        self.assertAlmostEqual(score, 0.45)
-        self.assertLess(score, checkpoint_selection_score(0.6, {"novelty": 0.05}, "affinity_novelty", 1.0))
+    def test_mse_only_selection_is_unchanged(self) -> None:
+        self.assertEqual(checkpoint_selection_score(0.6, None, "mse", 1.0), 0.6)
+
+    def test_affinity_novelty_rewards_only_gate_passing_generation(self) -> None:
+        passing = self.generation(0.6374)
+        self.assertTrue(generation_gate(passing))
+        score = checkpoint_selection_score(0.6782, passing, "affinity_novelty", 1.0)
+        self.assertAlmostEqual(score, 0.0408)
+        invalid = self.generation(1.0, validity=0.117)
+        self.assertFalse(generation_gate(invalid))
+        self.assertTrue(math.isinf(checkpoint_selection_score(0.6812, invalid, "affinity_novelty", 1.0)))
+        self.assertLess(score, checkpoint_selection_score(0.6747, self.generation(0.5222), "affinity_novelty", 1.0))
 
 
 class DecodingSelectionTests(unittest.TestCase):

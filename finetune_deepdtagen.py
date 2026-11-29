@@ -15,14 +15,12 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from rdkit import Chem
-from rdkit.Chem import QED
 from torch import nn
 
 from deepdta.cache_identity import values_sha256
 from deepdta.conditional_data import DeepDTAGenPairDataset
 from deepdta.deepdtagen_generation import DeepDTAGenGenerative, load_tokenizer
-from deepdta.generation_metrics import canonical_set
+from deepdta.generation_metrics import generation_metrics
 from deepdta.metrics import concordance_index, rmse
 from train_davis import RunLogger
 from train_graphdta import log_gpu_stats, query_gpu_stats
@@ -129,11 +127,22 @@ def resolve_device(requested: str | None) -> torch.device:
     return torch.device("cpu")
 
 
+def generation_gate(metrics: dict) -> bool:
+    return (
+        metrics["validity"] >= 0.70
+        and metrics["novelty"] >= 0.50
+        and metrics["mean_qed"] >= 0.50
+        and metrics.get("mean_sa", float("inf")) <= 4.0
+    )
+
+
 def checkpoint_selection_score(val_loss: float, generation: dict | None, metric: str, novelty_weight: float) -> float:
     if metric == "mse":
         return val_loss
     if metric != "affinity_novelty" or generation is None:
         raise ValueError("Affinity/novelty selection requires generation metrics")
+    if not generation_gate(generation):
+        return float("inf")
     return val_loss - novelty_weight * generation["novelty"]
 
 
@@ -189,34 +198,22 @@ def conditional_generation_metrics(model, tokenizer, dataset, train_smiles, devi
     affinity = torch.full((len(indices),), desired_affinity, dtype=torch.float32, device=device)
     tokens = model.generate(x, edge_index, batch, num_nodes, target, affinity, random_sample=True, max_len=120)
     texts = tokenizer.get_text(tokens)
-    train_set = canonical_set(train_smiles)
-    rows = []
-    for text in texts:
-        mol = Chem.MolFromSmiles(text)
-        if mol is None:
-            rows.append({"smiles": text, "valid": False, "qed": float("nan"), "novel": False})
-        else:
-            smiles = Chem.MolToSmiles(mol, isomericSmiles=True)
-            rows.append({"smiles": smiles, "valid": True, "qed": QED.qed(mol), "novel": smiles not in train_set})
+    metrics, metric_rows = generation_metrics(texts, train_smiles)
+    rows = [
+        {
+            "smiles": row["smiles"],
+            "valid": row["valid"],
+            "qed": row["qed"],
+            "novel": row["novel_fit_plus_benchmark"],
+            "sa": row["sa"],
+        }
+        for row in metric_rows
+    ]
     with output_path.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["smiles", "valid", "qed", "novel"])
+        writer = csv.DictWriter(handle, fieldnames=["smiles", "valid", "qed", "novel", "sa"])
         writer.writeheader()
         writer.writerows(rows)
-    unique = {row["smiles"] for row in rows}
-    valid_unique = {row["smiles"] for row in rows if row["valid"]}
-    valid_count = sum(row["valid"] for row in rows)
-    qeds = [row["qed"] for row in rows if row["valid"]]
-    return {
-        "samples": len(rows),
-        "valid": valid_count,
-        "validity": valid_count / len(rows),
-        "unique": len(unique),
-        "uniqueness": len(unique) / len(rows),
-        "valid_unique": len(valid_unique),
-        "valid_uniqueness": len(valid_unique) / valid_count if valid_count else 0.0,
-        "novelty": sum(smiles not in train_set for smiles in valid_unique) / len(valid_unique) if valid_unique else 0.0,
-        "mean_qed": float(np.mean(qeds)) if qeds else float("nan"),
-    }
+    return metrics
 
 
 def main() -> None:
@@ -541,7 +538,7 @@ def main() -> None:
                 train_mse=round(epoch_mse, 6), train_lm=round(epoch_lm, 6), train_kl=round(epoch_kl, 6),
                 val_loss=round(val_loss, 6), val_rmse=round(val_metrics["rmse"], 6), val_ci=round(val_metrics["ci"], 6),
                 val_lm=round(val_metrics["lm"], 6), val_kl=round(val_metrics["kl"], 6),
-                selection_metric=args.selection_metric, selection_score=round(selection_score, 6),
+                selection_metric=args.selection_metric, selection_score=round(selection_score, 6) if np.isfinite(selection_score) else None,
                 epoch_s=round(epoch_s, 2), lr_after_scheduler=opt.param_groups[0]["lr"],
                 is_best=is_best, best_val_so_far=round(best_val, 6) if is_best else None,
                 val_forward_devices=val_devices,

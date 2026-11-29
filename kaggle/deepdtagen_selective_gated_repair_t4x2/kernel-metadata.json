@@ -1,0 +1,21 @@
+{
+  "id": "siddharthjainreal/deepdtagen-selective-gated-repair-t4x2",
+  "title": "DeepDTAGen Selective Gated Repair T4x2",
+  "subtitle": "Validation-only rerun with generation-gated checkpoint selection",
+  "description": "Reruns the beta=0.05 selective repair after epoch 3 passed generation gates but was discarded by novelty-only scoring. Checkpoints are selected only from epochs passing validity, novelty, QED, and SA gates.",
+  "code_file": "run_repair.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "siddharthjainreal/deepdta-code",
+    "siddharthjainreal/deepdta-kiba-generation-splits",
+    "siddharthjainreal/deepdta-pretrain-corrected30-model",
+    "siddharthjainreal/deepdta-kiba-affinity-scorer"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
