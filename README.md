@@ -300,8 +300,10 @@ safe stop. See `kaggle/CONDITIONAL_CORRECTED_RESULTS.md`.
 
 A validation-only decoding sweep on that checkpoint reached 81.6–84.4% validity
 but only 2.09–6.99% novelty versus fit, with median seed Tanimoto 1.0. No setting
-passed the 50% novelty gate; the model still reconstructs seed chemistry. See
-`kaggle/DECODING_VALIDATION_RESULTS.md`.
+passed the 50% novelty gate; the model still reconstructs seed chemistry.
+Temperatures up to 2.0 did not improve novelty, and affinity values 7.0/11.5
+produced byte-identical seed-based outputs. A latent-prior conditioning test is
+running. See `kaggle/DECODING_VALIDATION_RESULTS.md`.
 
 `prepare_kiba_generation_benchmarks.py` creates group-disjoint target-held-out
 and drug-held-out fit/validation/benchmark splits. `benchmark_generation.py`

@@ -110,7 +110,7 @@ Status: corrected reduced-budget pilot completed. Six configurations were tested
 
 A validation-only repair run from the fresh corrected ChEMBL checkpoint showed that official KIBA affinity-head initialization improves target-held-out validation MSE/CI to 0.647869/0.687625, with 79.69% generation validity but 8.42% novelty. See `kaggle/CONDITIONAL_CORRECTED_RESULTS.md`.
 
-The subsequent 256-sample validation decoding sweep reached 81.6–84.4% validity but only 2.09–6.99% novelty versus fit; median nearest-seed Tanimoto was 1.0 throughout. No configuration passed the 50% novelty gate, so confirmation and scale-up remain blocked. See `kaggle/DECODING_VALIDATION_RESULTS.md`.
+The subsequent 256-sample validation decoding sweeps reached 80.5–84.4% validity but only 1.57–6.99% novelty versus fit; median nearest-seed Tanimoto was 1.0 throughout. Temperatures up to 2.0 did not help, and affinity values 7.0/11.5 produced byte-identical seed-based outputs. No configuration passed the 50% novelty gate, so confirmation and scale-up remain blocked. A target-conditioned latent-prior sweep is running. See `kaggle/DECODING_VALIDATION_RESULTS.md`.
 
 Original plan:
 - Initialize from ChEMBL pretraining.

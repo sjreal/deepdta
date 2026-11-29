@@ -48,9 +48,11 @@ Two validation-only conditional runs are complete:
    weights.
 
 Official affinity initialization improved validation MSE/CI to 0.647869/0.687625,
-but the subsequent decoding sweep achieved only 2.09–6.99% novelty versus fit
-and median seed Tanimoto 1.0. The generation gate therefore fails despite high
-validity. More aggressive decoding is being tested on validation only.
+but subsequent decoding sweeps achieved only 1.57–6.99% novelty versus fit
+and median seed Tanimoto 1.0. Temperatures up to 2.0 did not help, and affinity
+values 7.0/11.5 produced byte-identical seed-based outputs. The generation gate
+therefore fails despite high validity. Target-conditioned latent-prior generation
+is being tested on validation only.
 
 Separate held-out affinity scorers are being prepared for the target-held-out and
 drug-held-out fit partitions. These scorers are trained from scratch without

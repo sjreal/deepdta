@@ -49,16 +49,39 @@ corrects the earlier script's accidental treatment of higher similarity as
 higher diversity. Original selection JSON files are preserved beside the
 recomputed files.
 
+## Aggressive target-held-out sweep
+
+The same seed-based path was tested with temperatures up to 2.0 and desired
+affinity values 7.0 and 11.5. The two affinity settings produced byte-identical
+CSVs for every decoding configuration, showing that the current decoder is
+effectively insensitive to the affinity condition at this sample budget.
+
+| Decoding | Validity | Unique valid | Novelty vs fit | Mean nearest seed Tanimoto |
+|---|---:|---:|---:|---:|
+| T=0.8 | 81.64% | 194 | 3.61% | 0.970 |
+| T=0.9, top-k 40 | 82.42% | 194 | 2.58% | 0.968 |
+| T=1.0, top-p 0.95 | 82.03% | 191 | 2.09% | 0.976 |
+| T=1.1, top-k 40, top-p 0.95 | 82.81% | 193 | 3.63% | 0.969 |
+| T=1.3, top-k 60, top-p 0.95 | 80.86% | 191 | 2.09% | 0.969 |
+| T=1.5, top-k 60, top-p 0.90 | 81.25% | 191 | 1.57% | 0.969 |
+| T=1.7, top-k 80, top-p 0.90 | 80.47% | 188 | 4.26% | 0.969 |
+| T=2.0, top-k 100, top-p 0.85 | 81.64% | 194 | 4.12% | 0.961 |
+
+No configuration passed. Higher sampling temperature did not overcome the
+seed-reconstruction behavior.
+
 ## Next repair
 
-A validation-only sweep with temperatures up to 2.0 and desired affinity 11.5
-is running. If aggressive decoding does not pass the novelty gate, the next
-training iteration must reduce reconstruction memorization and strengthen target
-conditioning rather than advancing to confirmation or scale-up.
+A target-conditioned latent-prior sweep is running. This path samples the latent
+prior instead of supplying a seed graph, while retaining target and affinity
+conditioning. If it also fails, the next training iteration must reduce
+reconstruction memorization and strengthen target conditioning rather than
+advancing to confirmation or scale-up.
 
 ## Artifacts
 
 `kaggle/decoding_validation_output/`
 
-- `target_held_out/`: four full sample CSVs and selection JSON files.
-- `drug_held_out/`: four full sample CSVs and selection JSON files.
+- `target_held_out/`: four original full sample CSVs and selection JSON files.
+- `drug_held_out/`: four original full sample CSVs and selection JSON files.
+- `target_held_out_aggressive/`: sixteen full sample CSVs and selection JSON.
