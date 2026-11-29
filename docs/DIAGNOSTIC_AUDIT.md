@@ -41,11 +41,16 @@ below the official reference. The previous frozen affinity proxy was also
 saturated around 11.4–11.9 for both conditional and unconditional outputs, so it
 did not establish target enrichment.
 
-Two validation-only conditional runs are now in progress:
+Two validation-only conditional runs are complete:
 
 1. Corrected ChEMBL initialization with the existing training recipe.
 2. Corrected ChEMBL initialization plus official KIBA protein-CNN/affinity-head
    weights.
+
+Official affinity initialization improved validation MSE/CI to 0.647869/0.687625,
+but the subsequent decoding sweep achieved only 2.09–6.99% novelty versus fit
+and median seed Tanimoto 1.0. The generation gate therefore fails despite high
+validity. More aggressive decoding is being tested on validation only.
 
 Separate held-out affinity scorers are being prepared for the target-held-out and
 drug-held-out fit partitions. These scorers are trained from scratch without

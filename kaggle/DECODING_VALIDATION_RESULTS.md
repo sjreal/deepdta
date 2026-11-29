@@ -1,0 +1,64 @@
+# Validation-only DeepDTAGen decoding results
+
+## Setup
+
+- Generator: corrected ChEMBL initialization plus official KIBA affinity-head
+  initialization, validation-selected epoch 11.
+- Split: seed-42 target-held-out and drug-held-out validation partitions only.
+- Samples: 256 per configuration and mode.
+- Seed molecules: validation drug for target-held-out; fit-visible drug for
+  drug-held-out.
+- Desired affinity: 7.0.
+- No test, benchmark, or official-test partition used.
+- No affinity scorer was available for this sweep; no proxy score is presented.
+
+## Target-held-out validation
+
+| Decoding | Validity | Unique valid | Novelty vs fit | Mean QED | Mean SA | Mean nearest seed Tanimoto |
+|---|---:|---:|---:|---:|---:|---:|
+| T=0.8 | 81.64% | 194 | 3.61% | 0.564 | 2.663 | 0.970 |
+| T=0.9, top-k 40 | 82.42% | 194 | 2.58% | 0.564 | 2.674 | 0.968 |
+| T=1.0, top-p 0.95 | 82.03% | 191 | 2.09% | 0.561 | 2.678 | 0.976 |
+| T=1.1, top-k 40, top-p 0.95 | 82.81% | 193 | 3.63% | 0.561 | 2.678 | 0.969 |
+
+## Drug-held-out validation
+
+| Decoding | Validity | Unique valid | Novelty vs fit | Mean QED | Mean SA | Mean nearest seed Tanimoto |
+|---|---:|---:|---:|---:|---:|---:|
+| T=0.8 | 84.38% | 186 | 5.91% | 0.576 | 2.621 | 0.967 |
+| T=0.9, top-k 40 | 83.98% | 186 | 6.99% | 0.577 | 2.619 | 0.962 |
+| T=1.0, top-p 0.95 | 83.98% | 184 | 4.35% | 0.571 | 2.621 | 0.978 |
+| T=1.1, top-k 40, top-p 0.95 | 84.38% | 185 | 6.49% | 0.574 | 2.619 | 0.962 |
+
+## Gate decision
+
+The predeclared generation gate requires validity at least 70%, novelty versus
+fit at least 50%, mean QED at least 0.50, and mean SA at most 4.0. **No
+configuration passed.** Validity and drug-likeness pass, but novelty is only
+2.09–6.99%. Median nearest-seed Tanimoto is 1.0 in every configuration, showing
+that the model predominantly reconstructs seed chemistry rather than producing
+de novo molecules.
+
+The selected rows are fallbacks for diagnostics only:
+
+- Target-held-out: T=1.1, top-k 40, top-p 0.95.
+- Drug-held-out: T=0.9, top-k 40.
+
+Selection uses novelty plus one minus mean pairwise Tanimoto similarity. This
+corrects the earlier script's accidental treatment of higher similarity as
+higher diversity. Original selection JSON files are preserved beside the
+recomputed files.
+
+## Next repair
+
+A validation-only sweep with temperatures up to 2.0 and desired affinity 11.5
+is running. If aggressive decoding does not pass the novelty gate, the next
+training iteration must reduce reconstruction memorization and strengthen target
+conditioning rather than advancing to confirmation or scale-up.
+
+## Artifacts
+
+`kaggle/decoding_validation_output/`
+
+- `target_held_out/`: four full sample CSVs and selection JSON files.
+- `drug_held_out/`: four full sample CSVs and selection JSON files.

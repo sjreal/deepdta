@@ -25,6 +25,7 @@ from prepare_kiba_generation_benchmarks import grouped_split
 from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
 from train_heldout_affinity import save_checkpoint
+from tune_generation_decoding import decoding_gate, decoding_objective, select_decoding_result
 
 
 class TokenizerAndLossTests(unittest.TestCase):
@@ -183,6 +184,31 @@ class BenchmarkSplitTests(unittest.TestCase):
         self.assertFalse(grouped["validation"] & grouped["benchmark"])
         self.assertEqual(set.union(*grouped.values()), set("CDEFGH"))
         self.assertEqual(sum(counts[name] for name in ("fit_groups", "validation_groups", "benchmark_groups")), 6)
+
+
+class DecodingSelectionTests(unittest.TestCase):
+    @staticmethod
+    def metrics(novelty: float, similarity: float) -> dict:
+        return {
+            "validity": 0.8,
+            "novelty": novelty,
+            "diversity": similarity,
+            "mean_qed": 0.6,
+            "mean_sa": 2.5,
+        }
+
+    def test_lower_pairwise_similarity_increases_objective(self) -> None:
+        self.assertGreater(decoding_objective(self.metrics(0.2, 0.1)), decoding_objective(self.metrics(0.2, 0.9)))
+
+    def test_fallback_does_not_claim_gate_success(self) -> None:
+        results = [
+            {"config": {"name": "reconstruction"}, "metrics": self.metrics(0.05, 0.1)},
+            {"config": {"name": "invalid"}, "metrics": {**self.metrics(0.8, 0.1), "validity": 0.2}},
+        ]
+        selected, passed = select_decoding_result(results)
+        self.assertEqual(selected["config"]["name"], "reconstruction")
+        self.assertFalse(passed)
+        self.assertFalse(decoding_gate(selected["metrics"]))
 
 
 class GenerationMetricTests(unittest.TestCase):

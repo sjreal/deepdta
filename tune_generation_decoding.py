@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,41 @@ def load_state(path: Path):
 def read_smiles(path: Path) -> list[str]:
     with path.open(newline="") as handle:
         return [row["compound_iso_smiles"] for row in csv.DictReader(handle)]
+
+
+def decoding_gate(metrics: dict) -> bool:
+    return (
+        metrics["validity"] >= 0.70
+        and metrics["novelty"] >= 0.50
+        and metrics["mean_qed"] >= 0.50
+        and metrics["mean_sa"] <= 4.0
+    )
+
+
+def decoding_objective(metrics: dict) -> float:
+    # The shared "diversity" metric is mean pairwise Tanimoto similarity;
+    # subtract it so lower molecular redundancy increases the objective.
+    similarity = metrics.get("diversity", float("nan"))
+    diversity_distance = 1.0 - similarity if math.isfinite(similarity) else 0.0
+    affinity = metrics.get("heldout_affinity_mean", 0.0)
+    affinity = affinity if math.isfinite(affinity) else 0.0
+    return metrics["novelty"] + diversity_distance + affinity * 0.01
+
+
+def select_decoding_result(results: list[dict]) -> tuple[dict, bool]:
+    if not results:
+        raise ValueError("At least one decoding result is required")
+    eligible = [result for result in results if decoding_gate(result["metrics"])]
+    if eligible:
+        return max(eligible, key=lambda result: decoding_objective(result["metrics"])), True
+    chemically_valid = [
+        result for result in results
+        if result["metrics"]["validity"] >= 0.70
+        and result["metrics"]["mean_qed"] >= 0.50
+        and result["metrics"]["mean_sa"] <= 4.0
+    ]
+    fallback = chemically_valid or results
+    return max(fallback, key=lambda result: decoding_objective(result["metrics"])), False
 
 
 def batch_inputs(dataset: DeepDTAGenPairDataset, pair_indices: list[int], seeds: list[str], device: torch.device):
@@ -84,7 +120,7 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--num-pairs", type=int, default=256)
     parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--desired-affinity", type=float, default=7.0)
+    parser.add_argument("--desired-affinity", type=float, action="append", default=None, help="repeat to sweep multiple conditioning values")
     parser.add_argument("--max-len", type=int, default=120)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default=None)
@@ -98,7 +134,8 @@ def main() -> None:
     pair_indices = rng.choice(len(dataset), size=min(args.num_pairs, len(dataset)), replace=False).astype(int).tolist()
     seeds = [dataset.rows[index]["compound_iso_smiles"] for index in pair_indices]
     if args.mode == "drug_held_out":
-        seeds = [fit_smiles[index % len(fit_smiles)] for index in pair_indices]
+        seed_rng = np.random.default_rng(args.seed + 1)
+        seeds = seed_rng.choice(fit_smiles, size=len(pair_indices), replace=True).tolist()
     model = DeepDTAGenGenerative(tokenizer, transformer_dropout=0.0 if device.type == "mps" else 0.1)
     model.load_state_dict(load_state(args.checkpoint), strict=True)
     model.to(device).eval()
@@ -107,12 +144,22 @@ def main() -> None:
         scorer = DeepDTAGenAffinity()
         scorer.load_state_dict(load_state(args.affinity_checkpoint), strict=True)
         scorer.to(device).eval()
-    configs = [
+    decoding_configs = [
         {"name": "temp_0.8", "temperature": 0.8, "top_k": None, "top_p": None},
         {"name": "temp_0.9_topk40", "temperature": 0.9, "top_k": 40, "top_p": None},
         {"name": "temp_1.0_topp95", "temperature": 1.0, "top_k": None, "top_p": 0.95},
         {"name": "temp_1.1_topk40_topp95", "temperature": 1.1, "top_k": 40, "top_p": 0.95},
+        {"name": "temp_1.3_topk60_topp95", "temperature": 1.3, "top_k": 60, "top_p": 0.95},
+        {"name": "temp_1.5_topk60_topp90", "temperature": 1.5, "top_k": 60, "top_p": 0.90},
+        {"name": "temp_1.7_topk80_topp90", "temperature": 1.7, "top_k": 80, "top_p": 0.90},
+        {"name": "temp_2.0_topk100_topp85", "temperature": 2.0, "top_k": 100, "top_p": 0.85},
     ]
+    affinity_values = args.desired_affinity or [7.0]
+    configs = []
+    for affinity in affinity_values:
+        for decoding in decoding_configs:
+            name = decoding["name"] if len(affinity_values) == 1 else f"aff{affinity:g}_{decoding['name']}"
+            configs.append({**decoding, "name": name, "desired_affinity": affinity})
     results = []
     for config in configs:
         torch.manual_seed(args.seed)
@@ -123,7 +170,7 @@ def main() -> None:
             selected_pairs = pair_indices[start : start + args.batch_size]
             selected_seeds = seeds[start : start + args.batch_size]
             x, edge_index, batch, num_nodes, target = batch_inputs(dataset, selected_pairs, selected_seeds, device)
-            affinity = torch.full((len(selected_pairs),), args.desired_affinity, dtype=torch.float32, device=device)
+            affinity = torch.full((len(selected_pairs),), config["desired_affinity"], dtype=torch.float32, device=device)
             tokens = model.generate(
                 x, edge_index, batch, num_nodes, target, affinity,
                 random_sample=True, max_len=args.max_len,
@@ -141,18 +188,15 @@ def main() -> None:
         write_generation_csv(args.output_dir / f"{config['name']}.csv", rows)
         results.append({"config": config, "metrics": metrics})
         print(config["name"], json.dumps(metrics, allow_nan=True), flush=True)
-    eligible = [
-        result for result in results
-        if result["metrics"]["validity"] >= 0.70
-        and result["metrics"]["novelty"] >= 0.50
-        and result["metrics"]["mean_qed"] >= 0.50
-        and result["metrics"]["mean_sa"] <= 4.0
-    ]
-    if eligible:
-        selected = max(eligible, key=lambda result: result["metrics"]["novelty"] + result["metrics"]["diversity"] + result["metrics"].get("heldout_affinity_mean", 0.0) * 0.01)
-    else:
-        selected = max(results, key=lambda result: result["metrics"]["validity"] + result["metrics"]["novelty"])
-    output = {"mode": args.mode, "selected": selected, "results": results, "benchmark_used": False}
+    selected, gate_passed = select_decoding_result(results)
+    output = {
+        "mode": args.mode,
+        "selected": selected,
+        "gate_passed": gate_passed,
+        "eligible_configs": sum(decoding_gate(result["metrics"]) for result in results),
+        "results": results,
+        "benchmark_used": False,
+    }
     (args.output_dir / "decoding_tuning.json").write_text(json.dumps(output, indent=2, allow_nan=True) + "\n")
     print("SELECTED", json.dumps(selected, indent=2, allow_nan=True), flush=True)
 

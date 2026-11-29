@@ -298,6 +298,11 @@ corrected baseline. Generation validity remained 79.7%, but novelty was 8.4%.
 The selected epoch-11 checkpoint is finite; a later non-finite step triggered the
 safe stop. See `kaggle/CONDITIONAL_CORRECTED_RESULTS.md`.
 
+A validation-only decoding sweep on that checkpoint reached 81.6–84.4% validity
+but only 2.09–6.99% novelty versus fit, with median seed Tanimoto 1.0. No setting
+passed the 50% novelty gate; the model still reconstructs seed chemistry. See
+`kaggle/DECODING_VALIDATION_RESULTS.md`.
+
 `prepare_kiba_generation_benchmarks.py` creates group-disjoint target-held-out
 and drug-held-out fit/validation/benchmark splits. `benchmark_generation.py`
 reports validity, uniqueness, novelty, diversity, QED, SA, Lipinski compliance,
