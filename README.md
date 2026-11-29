@@ -313,6 +313,12 @@ chemistry. Full results and the numerical audit are in
 `deepdtagen_generation_benchmark_results.ipynb`. The held-out checkpoint card is
 `docs/MODEL_CARD_DEEPDTAGEN_HELDOUT.md`.
 
+The consumed seed-42 benchmark is not available for further tuning. A seed-43
+candidate was rejected after overlap auditing. The predeclared nested seed-44
+split excludes all prior validation/benchmark groups and the zero sentinel;
+final generators and scorers must train from scratch on its fit partitions
+before its benchmark is evaluated once. See `docs/KIBA_CONFIRMATION_PROTOCOL.md`.
+
 ## Unified CLI
 
 `deepdta_cli.py` exposes affinity prediction for DeepDTA, GraphDTA, and

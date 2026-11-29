@@ -122,7 +122,9 @@ Original plan:
 
 ## Phase 6 - Generation benchmark
 
-Status: complete. Separate target-held-out and drug-held-out models were selected on disjoint validation partitions and evaluated once. Conditional validity was 41.02% and 79.69%, versus 1.95% and 8.20% unconditional. Drug-held-out conditional novelty was 10.00%, indicating substantial fit-chemistry reconstruction. See `kaggle/GENERATION_BENCHMARK_RESULTS.md`.
+Status: the original seed-42 benchmark is complete and consumed. Separate target-held-out and drug-held-out models were selected on disjoint validation partitions and evaluated once. Conditional validity was 41.02% and 79.69%, versus 1.95% and 8.20% unconditional. Drug-held-out conditional novelty was 10.00%, indicating substantial fit-chemistry reconstruction. See `kaggle/GENERATION_BENCHMARK_RESULTS.md`.
+
+A seed-43 candidate confirmation split was rejected because its benchmark groups overlapped the consumed seed-42 partitions. A nested seed-44 split now excludes all prior validation/benchmark groups and the zero sentinel. Final generators and scorers must train from scratch on its fit partitions before the benchmark is evaluated once. See `docs/KIBA_CONFIRMATION_PROTOCOL.md`.
 
 - Target-held-out and drug-held-out KIBA 80:20 splits.
 - Compare unconditional, target-conditioned, and official DeepDTAGen where compatible.

@@ -21,6 +21,7 @@ from deepdta.generation_metrics import canonicalize, generation_metrics
 from deepdta.graphdta_data import load_graphdta_data
 from deepdta.metrics import concordance_index
 from deepdta.pretrain_data import SMILESDataset
+from prepare_kiba_generation_benchmarks import grouped_split
 from train_davis import load_davis
 from train_deepdta_seeds import concordance_index_fast
 from train_heldout_affinity import save_checkpoint
@@ -160,6 +161,28 @@ class AffinityProtocolTests(unittest.TestCase):
         Y = pickle.loads(Path("data/kiba/Y").read_bytes(), encoding="latin1")
         raw = np.asarray(Y, dtype=np.float64)
         self.assertEqual(total, int(np.sum(np.isfinite(raw) & (raw > 0))))
+
+
+class BenchmarkSplitTests(unittest.TestCase):
+    def test_nested_split_excludes_consumed_groups(self) -> None:
+        rows = [{"group": group, "value": str(index)} for index, group in enumerate("ABCDEFGH")]
+        partitions, counts = grouped_split(
+            rows,
+            "group",
+            seed=44,
+            benchmark_fraction=0.25,
+            validation_fraction=0.25,
+            excluded_groups={"A", "B"},
+        )
+        grouped = {name: {row["group"] for row in values} for name, values in partitions.items()}
+        self.assertFalse(grouped["fit"] & {"A", "B"})
+        self.assertFalse(grouped["validation"] & {"A", "B"})
+        self.assertFalse(grouped["benchmark"] & {"A", "B"})
+        self.assertFalse(grouped["fit"] & grouped["validation"])
+        self.assertFalse(grouped["fit"] & grouped["benchmark"])
+        self.assertFalse(grouped["validation"] & grouped["benchmark"])
+        self.assertEqual(set.union(*grouped.values()), set("CDEFGH"))
+        self.assertEqual(sum(counts[name] for name in ("fit_groups", "validation_groups", "benchmark_groups")), 6)
 
 
 class GenerationMetricTests(unittest.TestCase):
