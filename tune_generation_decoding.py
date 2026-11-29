@@ -124,6 +124,7 @@ def main() -> None:
     parser.add_argument("--desired-affinity", type=float, action="append", default=None, help="repeat to sweep multiple conditioning values")
     parser.add_argument("--max-len", type=int, default=120)
     parser.add_argument("--seed-mode", choices=["seed", "latent"], default="seed")
+    parser.add_argument("--latent-weight", type=float, default=1.0, help="1.0 is prior-only; lower values blend a seed latent")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
@@ -135,11 +136,12 @@ def main() -> None:
     rng = np.random.default_rng(args.seed)
     pair_indices = rng.choice(len(dataset), size=min(args.num_pairs, len(dataset)), replace=False).astype(int).tolist()
     references = [dataset.rows[index]["compound_iso_smiles"] for index in pair_indices]
-    seeds = list(references)
+    graph_seeds = list(references)
     if args.mode == "drug_held_out":
         seed_rng = np.random.default_rng(args.seed + 1)
-        seeds = seed_rng.choice(fit_smiles, size=len(pair_indices), replace=True).tolist()
-        references = list(seeds)
+        graph_seeds = seed_rng.choice(fit_smiles, size=len(pair_indices), replace=True).tolist()
+        references = list(graph_seeds)
+    seeds = list(graph_seeds)
     if args.seed_mode == "latent":
         seeds = [""] * len(pair_indices)
     model = DeepDTAGenGenerative(tokenizer, transformer_dropout=0.0 if device.type == "mps" else 0.1)
@@ -165,7 +167,7 @@ def main() -> None:
     for affinity in affinity_values:
         for decoding in decoding_configs:
             name = decoding["name"] if len(affinity_values) == 1 else f"aff{affinity:g}_{decoding['name']}"
-            configs.append({**decoding, "name": name, "desired_affinity": affinity, "seed_mode": args.seed_mode})
+            configs.append({**decoding, "name": name, "desired_affinity": affinity, "seed_mode": args.seed_mode, "latent_weight": args.latent_weight})
     results = []
     for config in configs:
         torch.manual_seed(args.seed)
@@ -175,13 +177,19 @@ def main() -> None:
         for start in range(0, len(pair_indices), args.batch_size):
             selected_pairs = pair_indices[start : start + args.batch_size]
             selected_seeds = seeds[start : start + args.batch_size]
+            selected_graph_seeds = graph_seeds[start : start + args.batch_size]
             affinity = torch.full((len(selected_pairs),), config["desired_affinity"], dtype=torch.float32, device=device)
             if args.seed_mode == "latent":
                 target = torch.stack([dataset.proteins[index] for index in selected_pairs]).to(device)
+                seed_inputs = None
+                if args.latent_weight < 1.0:
+                    x, edge_index, batch, num_nodes, _ = batch_inputs(dataset, selected_pairs, selected_graph_seeds, device)
+                    seed_inputs = (x, edge_index, batch, num_nodes)
                 tokens = model.generate_conditioned_latent(
                     target, affinity,
                     random_sample=True, max_len=args.max_len,
                     temperature=config["temperature"], top_k=config["top_k"], top_p=config["top_p"],
+                    seed_inputs=seed_inputs, latent_weight=args.latent_weight,
                 )
             else:
                 x, edge_index, batch, num_nodes, target = batch_inputs(dataset, selected_pairs, selected_seeds, device)
@@ -207,6 +215,7 @@ def main() -> None:
     output = {
         "mode": args.mode,
         "seed_mode": args.seed_mode,
+        "latent_weight": args.latent_weight,
         "selected": selected,
         "gate_passed": gate_passed,
         "eligible_configs": sum(decoding_gate(result["metrics"]) for result in results),

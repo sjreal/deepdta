@@ -17,6 +17,7 @@ from deepdta.cache_identity import (
     values_sha256,
 )
 from deepdta.conditional_data import DeepDTAGenPairDataset
+from deepdta.deepdtagen_data import smile_to_graph
 from deepdta.deepdtagen_generation import DeepDTAGenGenerative, DeepDTAGenTokenizer
 from deepdta.generation_metrics import canonicalize, generation_metrics
 from deepdta.graphdta_data import load_graphdta_data
@@ -58,6 +59,23 @@ class TokenizerAndLossTests(unittest.TestCase):
         self.assertEqual(tuple(tokens.shape), (2, 4))
         self.assertTrue(torch.isfinite(tokens.float()).all())
         self.assertTrue(bool(((tokens >= 0) & (tokens < len(self.tokenizer))).all()))
+
+    def test_seed_prior_latent_blend_preserves_batch(self) -> None:
+        graph = smile_to_graph("CCO")
+        x = torch.cat([graph.x, graph.x])
+        edge_index = torch.cat([graph.edge_index, graph.edge_index + graph.x.size(0)], dim=1)
+        batch = torch.tensor([0] * graph.x.size(0) + [1] * graph.x.size(0))
+        num_nodes = torch.tensor([graph.x.size(0), graph.x.size(0)])
+        target = torch.zeros(2, 1000, dtype=torch.long)
+        affinity = torch.full((2,), 11.5)
+        tokens = self.model.generate_conditioned_latent(
+            target, affinity,
+            random_sample=False,
+            max_len=5,
+            seed_inputs=(x, edge_index, batch, num_nodes),
+            latent_weight=0.5,
+        )
+        self.assertEqual(tuple(tokens.shape), (2, 4))
 
     def test_language_model_stats_are_chunk_invariant(self) -> None:
         torch.manual_seed(7)

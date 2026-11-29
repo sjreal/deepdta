@@ -307,13 +307,34 @@ class DeepDTAGenGenerative(nn.Module):
         return self._decode(memory, memory_mask, random_sample, max_len, x.device, temperature, top_k, top_p)
 
     @torch.no_grad()
-    def generate_conditioned_latent(self, target: torch.Tensor, affinity: torch.Tensor, random_sample: bool = True, max_len: int | None = None, temperature: float = 1.0, top_k: int | None = None, top_p: float | None = None):
-        """Generate from the latent prior while retaining target/affinity conditioning."""
+    def generate_conditioned_latent(
+        self,
+        target: torch.Tensor,
+        affinity: torch.Tensor,
+        random_sample: bool = True,
+        max_len: int | None = None,
+        temperature: float = 1.0,
+        top_k: int | None = None,
+        top_p: float | None = None,
+        seed_inputs: tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor] | None = None,
+        latent_weight: float = 1.0,
+    ):
+        """Generate from a seed/prior latent blend while retaining target/affinity conditioning."""
+        if not 0 <= latent_weight <= 1:
+            raise ValueError("latent_weight must be in [0, 1]")
         self.eval()
         _, condition = self.cnn(target, return_condition=True)
-        condition_embedding = self.encoder.cond(condition.reshape(target.size(0), 96 * 107)).unsqueeze(0)
-        latent = torch.randn(1, target.size(0), self.hidden_dim, device=target.device)
-        amvo = latent + condition_embedding + affinity.reshape(1, -1, 1)
+        condition_embedding = self.encoder.cond(condition.reshape(target.size(0), 96 * 107))
+        random_latent = torch.randn(target.size(0), self.hidden_dim, device=target.device)
+        latent = random_latent
+        if seed_inputs is not None:
+            x, edge_index, batch, num_nodes = seed_inputs
+            _, seed_amvo, node_mask, _, _ = self._encode_graph(x, edge_index, batch, num_nodes, affinity, condition)
+            valid = (~node_mask).transpose(0, 1).to(seed_amvo.dtype).unsqueeze(-1)
+            seed_latent = (seed_amvo * valid).sum(dim=0) / valid.sum(dim=0).clamp_min(1.0)
+            seed_latent = seed_latent - condition_embedding - affinity.reshape(-1, 1)
+            latent = (1.0 - latent_weight) * seed_latent + latent_weight * random_latent
+        amvo = latent.unsqueeze(0) + condition_embedding.unsqueeze(0) + affinity.reshape(1, -1, 1)
         memory = self.dencoder(amvo + self.zz_seg_encoding)
         memory_mask = torch.zeros(target.size(0), 1, dtype=torch.bool, device=target.device)
         return self._decode(memory, memory_mask, random_sample, max_len, target.device, temperature, top_k, top_p)
