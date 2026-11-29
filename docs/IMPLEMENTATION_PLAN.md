@@ -108,6 +108,8 @@ Status: 50k corpus, ASHA, legacy epoch-30 run, and a fresh corrected 30-epoch re
 
 Status: corrected reduced-budget pilot completed. Six configurations were tested through 1/2/5-epoch rungs, followed by an 8-epoch full 45k run. The selected model reached validation MSE 0.577705 and one-time test CI 0.671000 / MSE 0.591896. Conditional diagnostic validity was 75%. See `kaggle/KIBA_CONDITIONAL_RESULTS.md`.
 
+A validation-only repair run from the fresh corrected ChEMBL checkpoint showed that official KIBA affinity-head initialization improves target-held-out validation MSE/CI to 0.647869/0.687625, with 79.69% generation validity but 8.42% novelty. See `kaggle/CONDITIONAL_CORRECTED_RESULTS.md`.
+
 Original plan:
 - Initialize from ChEMBL pretraining.
 - Add Gated-CNN target encoder, affinity predictor, target cross-attention, and FetterGrad.

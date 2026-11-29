@@ -289,6 +289,13 @@ generation reached **96/128 valid** with **16.3% novelty**. Full results are in
 `kaggle/KIBA_CONDITIONAL_RESULTS.md` and `deepdtagen_kiba_results.ipynb`.
 The checkpoint card is `docs/MODEL_CARD_DEEPDTAGEN_KIBA_PILOT.md`.
 
+A validation-only repair run using the fresh corrected ChEMBL checkpoint found
+that official KIBA affinity-head initialization improves target-held-out
+validation MSE to **0.6479** and CI to **0.6876**, versus 0.7285 / 0.5860 for the
+corrected baseline. Generation validity remained 79.7%, but novelty was 8.4%.
+The selected epoch-11 checkpoint is finite; a later non-finite step triggered the
+safe stop. See `kaggle/CONDITIONAL_CORRECTED_RESULTS.md`.
+
 `prepare_kiba_generation_benchmarks.py` creates group-disjoint target-held-out
 and drug-held-out fit/validation/benchmark splits. `benchmark_generation.py`
 reports validity, uniqueness, novelty, diversity, QED, SA, Lipinski compliance,

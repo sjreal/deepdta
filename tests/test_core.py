@@ -122,6 +122,11 @@ class AffinityProtocolTests(unittest.TestCase):
         self.assertEqual(len(data["protein_names"]), len(data["prots"]))
 
     @unittest.skipUnless(Path("data/kiba/Y").exists(), "KIBA data not staged")
+    def test_kiba_rejects_davis_log_transform(self) -> None:
+        with self.assertRaisesRegex(ValueError, "already pKd"):
+            load_graphdta_data("data/kiba", log_transform=True)
+
+    @unittest.skipUnless(Path("data/kiba/Y").exists(), "KIBA data not staged")
     def test_kiba_sixfold_partitions_are_disjoint_and_complete(self) -> None:
         seen = set()
         total = 0

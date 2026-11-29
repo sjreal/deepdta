@@ -56,6 +56,8 @@ def smile_to_graph(smiles: str) -> GraphDTAGraph:
 
 def load_graphdta_data(data_dir: str | Path, fraction: float = 1.0, val_fraction: float = 0.10, seed: int = 42, log_transform: bool = True, fold_index: int | None = None, num_folds: int = 6) -> dict:
     data_dir = Path(data_dir)
+    if log_transform and data_dir.name.lower() == "kiba":
+        raise ValueError("KIBA affinities are already pKd; use log_transform=False")
     proteins = json.loads((data_dir / "proteins.txt").read_text())
     ligands = json.loads((data_dir / "ligands_can.txt").read_text())
     Y = pickle.loads((data_dir / "Y").read_bytes(), encoding="latin1")
