@@ -1,0 +1,68 @@
+# Held-out affinity scorer and target-enrichment results
+
+## Scorer training
+
+Separate DeepDTAGen affinity scorers were trained from scratch on each seed-42
+generation protocol's fit partition and selected on its validation partition.
+No benchmark or test partition was used.
+
+| Mode | Fit pairs | Validation pairs | Best epoch | Last epoch | Val MSE | Val RMSE | Val CI | Constant MSE |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Target-held-out | 75,959 | 3,602 | 29 | 37 | **0.595818** | 0.771893 | 0.648786 | 0.750398 |
+| Drug-held-out | 73,876 | 5,194 | 11 | 19 | **0.571206** | 0.755782 | 0.697431 | 0.747476 |
+
+Both scorers materially outperform a constant-mean predictor. All 33,055 logged
+steps used both T4s and had finite losses. Maximum sampled utilization was 47%
+on GPU 0 and 44% on GPU 1. Both selected checkpoints contain zero non-finite
+tensors.
+
+Artifacts: `kaggle/heldout_affinity_output/heldout_affinity_scorers/`.
+
+## Existing benchmark CSVs: diagnostic only
+
+The consumed seed-42 benchmark CSVs were scored with the matching held-out
+scorer. These results are post-hoc diagnostics and were not used for selection.
+
+| Mode | Conditioning | Valid scored | Mean held-out affinity | Median |
+|---|---|---:|---:|---:|
+| Target-held-out | Conditional | 105 | 11.618849 | 11.556018 |
+| Target-held-out | Unconditional | 5 | 11.560103 | 11.557830 |
+| Drug-held-out | Conditional | 204 | 11.758135 | 11.764154 |
+| Drug-held-out | Unconditional | 21 | 11.635163 | 11.641990 |
+
+The unconditional sets have very few valid molecules, so these means do not
+establish target enrichment.
+
+Artifacts: `kaggle/heldout_scored_existing/`.
+
+## Validation-only target enrichment
+
+The selected target-held-out validation decoder setting (T=1.1, top-k 40,
+top-p 0.95) was compared with a freshly generated 256-sample unconditional
+validation set. Ten held-out validation targets were represented. The analysis
+scored 14,670 molecule/target pairs and verified scorer split identity.
+
+| Metric | Result |
+|---|---:|
+| Conditional own-target mean | 11.773222 |
+| Conditional other-target mean | 11.773217 |
+| Conditional own-minus-other | **0.000006** |
+| Positive-specificity target fraction | 50% |
+| Mean conditioned-target rank | **5.5 / 10** |
+| Rank-1 target fraction | **10%** |
+| Known-drug own-minus-other | 0.000252 |
+| Known-drug mean target rank | 5.5 / 10 |
+| Conditional minus unconditional | -0.653617 |
+| Conditional minus known drugs | -0.041113 |
+
+The held-out scorer shows useful global affinity ranking, but neither generated
+nor known drugs show target-specific enrichment: target rank is at chance and
+own-minus-other score differences are effectively zero. The unconditional set
+contained only 8/256 valid molecules, which limits the conditional/unconditional
+comparison.
+
+**The target-enrichment gate fails.** These scorers can support global affinity
+diagnostics but cannot yet support target-specific de novo claims.
+
+Artifacts: `kaggle/target_enrichment_validation/per_target.csv` and
+`per_target.summary.json`.

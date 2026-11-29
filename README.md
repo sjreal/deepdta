@@ -306,6 +306,12 @@ produced byte-identical seed-based outputs. Latent-prior generation reached
 100% novelty among valid outputs but only 2.34–4.69% validity. A selective
 dual-T4 repair is queued. See `kaggle/DECODING_VALIDATION_RESULTS.md`.
 
+Separate held-out affinity scorers achieved validation MSE 0.5958/0.5712 for
+target/drug-held-out protocols, but validation target rank remained at chance
+(5.5/10) with effectively zero own-versus-other target score difference. The
+target-enrichment gate therefore also fails. See
+`kaggle/HELDOUT_AFFINITY_RESULTS.md`.
+
 `prepare_kiba_generation_benchmarks.py` creates group-disjoint target-held-out
 and drug-held-out fit/validation/benchmark splits. `benchmark_generation.py`
 reports validity, uniqueness, novelty, diversity, QED, SA, Lipinski compliance,

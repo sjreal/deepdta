@@ -91,6 +91,20 @@ Affinity values 7.0 and 11.5 again produced byte-identical CSVs. No configuratio
 passed the validity or drug-likeness gate. The diagnostic fallback is T=1.1,
 top-k 40, top-p 0.95 with 12/256 valid molecules; it is not an approved model.
 
+## Seed/prior latent interpolation
+
+The seed latent was blended with a prior sample at weights 0.25, 0.50, and
+0.75. All outputs remained novel, but validity stayed far below the gate.
+
+| Prior weight | Best decoding | Validity | Unique valid | Novelty vs fit | Mean QED |
+|---:|---|---:|---:|---:|---:|
+| 0.25 | T=0.9, top-k 40 | 3.91% | 10 | 100% | 0.277 |
+| 0.50 | T=0.8 | 4.30% | 11 | 100% | 0.253 |
+| 0.75 | T=1.0, top-p 0.95 | 7.03% | 18 | 100% | 0.368 |
+
+No interpolation configuration passed. Removing the seed node sequence avoids
+reconstruction but does not restore chemical validity.
+
 ## Next repair
 
 The two failure modes are now clear:
@@ -111,3 +125,4 @@ remain blocked.
 - `drug_held_out/`: four original full sample CSVs and selection JSON files.
 - `target_held_out_aggressive/`: sixteen full sample CSVs and selection JSON.
 - `target_held_out_latent/`: sixteen full sample CSVs and original/recomputed selection JSON.
+- `target_held_out_blend25/`, `target_held_out_blend50/`, and `target_held_out_blend75/`: eight full sample CSVs and selection JSON per weight.
