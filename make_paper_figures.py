@@ -311,12 +311,204 @@ def figure_scorer_variants(path: Path) -> None:
     save(fig, path)
 
 
+def box(ax, x, y, w, h, text, color, fontsize=7.4, edge="#34495e"):
+    ax.add_patch(plt.Rectangle((x, y), w, h, facecolor=color, edgecolor=edge, linewidth=1.0))
+    ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=fontsize, linespacing=1.3)
+
+
+def arrow(ax, x1, y1, x2, y2, color="#34495e", style="-|>", ls="-", lw=1.1):
+    ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
+                arrowprops=dict(arrowstyle=style, color=color, linewidth=lw, linestyle=ls))
+
+
+def new_canvas(figsize=(11, 3.4)):
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 36)
+    ax.axis("off")
+    return fig, ax
+
+
+# --------------------------------------------------------------------------- #
+# Architecture: DeepDTA
+# --------------------------------------------------------------------------- #
+def figure_architecture_deepdta(path: Path) -> None:
+    fig, ax = new_canvas()
+    drug = "#eaf1f8"
+    protein = "#e6f4ea"
+    head = "#fff4e5"
+
+    ax.text(50, 34.4, "DeepDTA: sequence encoders for both sides of the interaction",
+            ha="center", fontsize=9.6, fontweight="bold")
+    ax.text(24, 30.6, "Drug branch (SMILES)", ha="center", fontsize=8, color="#1f4e79", fontweight="bold")
+    ax.text(24, 17.4, "Protein branch (sequence)", ha="center", fontsize=8, color="#1b5e20", fontweight="bold")
+
+    y_drug, y_prot = 25.0, 11.0
+    drug_boxes = [
+        (1.5, 11, "SMILES\nstring"),
+        (14.0, 9, "Tokenise\n65 tokens"),
+        (24.5, 10, "Embedding\n65 x 32"),
+        (36.0, 13, "3 x Conv1D\n(32, 64, 96)"),
+        (50.5, 10, "Global\nmax pool"),
+    ]
+    prot_boxes = [
+        (1.5, 11, "Amino-acid\nsequence"),
+        (14.0, 9, "Tokenise\n21 tokens"),
+        (24.5, 10, "Embedding\n21 x 32"),
+        (36.0, 13, "3 x Conv1D\n(32, 64, 96)"),
+        (50.5, 10, "Global\nmax pool"),
+    ]
+    for x, w, label in drug_boxes:
+        box(ax, x, y_drug, w, 5.4, label, drug)
+    for x, w, label in prot_boxes:
+        box(ax, x, y_prot, w, 5.4, label, protein)
+    for row, y in ((drug_boxes, y_drug), (prot_boxes, y_prot)):
+        for (x, w, _), (nx, nw, _) in zip(row, row[1:]):
+            arrow(ax, x + w + 0.4, y + 2.7, nx - 0.4, y + 2.7)
+
+    box(ax, 63.5, 17.0, 9, 6.0, "Concatenate\n192", "#e8eaf6")
+    arrow(ax, 61.0, y_drug + 2.7, 63.0, 22.0)
+    arrow(ax, 61.0, y_prot + 2.7, 63.0, 18.0)
+    box(ax, 75.0, 17.0, 9, 6.0, "FC 1024\nDropout", head)
+    box(ax, 86.0, 17.0, 8, 6.0, "FC 512\nDropout", head)
+    box(ax, 95.0, 17.0, 4.5, 6.0, "FC 1", "#fde9e7")
+    arrow(ax, 72.8, 20.0, 74.6, 20.0)
+    arrow(ax, 84.2, 20.0, 85.6, 20.0)
+    arrow(ax, 94.2, 20.0, 94.6, 20.0)
+    ax.text(97.2, 25.2, "$\\widehat{pK_d}$", ha="center", fontsize=8.5)
+
+    ax.text(50, 5.6,
+            "Loss: mean squared error on $pK_d$   |   Metrics: MSE, RMSE, concordance index   |   "
+            "$\\approx 1.93$M parameters",
+            ha="center", fontsize=7.8, color="#34495e", style="italic")
+    save(fig, path)
+
+
+# --------------------------------------------------------------------------- #
+# Architecture: GraphDTA
+# --------------------------------------------------------------------------- #
+def figure_architecture_graphdta(path: Path) -> None:
+    fig, ax = new_canvas()
+
+    # molecular graph
+    ax.text(11, 27.5, "Drug branch (molecular graph)", ha="center", fontsize=8, color="#1f4e79", fontweight="bold")
+    import math
+    centre = (11, 20.5)
+    radius = 3.6
+    nodes = []
+    for i in range(6):
+        angle = math.pi / 3 * i + math.pi / 6
+        nodes.append((centre[0] + radius * math.cos(angle), centre[1] + radius * math.sin(angle)))
+    nodes.append((centre[0] - 5.6, centre[1] + 3.0))
+    nodes.append((centre[0] + 5.6, centre[1] + 3.0))
+    for i in range(6):
+        ax.plot([nodes[i][0], nodes[(i + 1) % 6][0]], [nodes[i][1], nodes[(i + 1) % 6][1]], color="#34495e", lw=1.4, zorder=1)
+    ax.plot([nodes[6][0], nodes[0][0]], [nodes[6][1], nodes[0][1]], color="#34495e", lw=1.4, zorder=1)
+    ax.plot([nodes[7][0], nodes[2][0]], [nodes[7][1], nodes[2][1]], color="#34495e", lw=1.4, zorder=1)
+    for x, y in nodes:
+        ax.add_patch(plt.Circle((x, y), 0.85, facecolor="#d6e6f5", edgecolor="#1f4e79", lw=1.1, zorder=2))
+    ax.text(centre[0], centre[1] - 6.4, "78-dim atom features\ntyped bonds", ha="center", fontsize=7.2, color="#34495e")
+
+    ax.text(44, 27.5, "Graph encoder (replaces the SMILES CNN)", ha="center", fontsize=8, color="#1f4e79", fontweight="bold")
+    box(ax, 22.0, 17.5, 12, 6.0, "GIN conv 1\nedge-aware", "#eaf1f8")
+    box(ax, 36.0, 17.5, 12, 6.0, "GIN conv 2\nsum aggregation", "#eaf1f8")
+    box(ax, 50.0, 17.5, 12, 6.0, "GIN conv 3", "#eaf1f8")
+    box(ax, 64.0, 17.5, 11, 6.0, "Global\nmax pool", "#e8eaf6")
+    arrow(ax, 16.5, 20.5, 21.5, 20.5)
+    arrow(ax, 34.4, 20.5, 35.6, 20.5)
+    arrow(ax, 48.4, 20.5, 49.6, 20.5)
+    arrow(ax, 62.4, 20.5, 63.6, 20.5)
+    ax.text(75.5, 24.3, "128-d", ha="center", fontsize=7.4, color="#34495e")
+
+    ax.text(24, 12.0, "Protein branch (unchanged from DeepDTA)", ha="center", fontsize=8, color="#1b5e20", fontweight="bold")
+    y_prot = 5.8
+    prot_boxes = [
+        (1.5, 11, "Amino-acid\nsequence"),
+        (14.0, 9, "Tokenise\n21 tokens"),
+        (24.5, 10, "Embedding\n21 x 32"),
+        (36.0, 13, "3 x Conv1D\n(32, 64, 96)"),
+        (50.5, 10, "Global\nmax pool"),
+    ]
+    for x, w, label in prot_boxes:
+        box(ax, x, y_prot, w, 5.4, label, "#e6f4ea")
+    for (x, w, _), (nx, nw, _) in zip(prot_boxes, prot_boxes[1:]):
+        arrow(ax, x + w + 0.4, y_prot + 2.7, nx - 0.4, y_prot + 2.7)
+
+    box(ax, 77.0, 13.5, 9, 6.0, "Concatenate\n224", "#e8eaf6")
+    arrow(ax, 69.5, 17.5, 76.6, 19.0)
+    arrow(ax, 61.0, y_prot + 2.7, 76.6, 16.5)
+    box(ax, 88.0, 13.5, 10, 6.0, "FC layers\nDropout", "#fff4e5")
+    arrow(ax, 86.4, 16.5, 87.6, 16.5)
+
+    ax.text(50, 1.8,
+            "Only the drug encoder changes: the molecular graph replaces the SMILES convolution stack, "
+            "while the protein branch and the affinity head are shared with DeepDTA.",
+            ha="center", fontsize=7.8, color="#34495e", style="italic")
+    save(fig, path)
+
+
+# --------------------------------------------------------------------------- #
+# Architecture: our multi-task DeepDTAGen port
+# --------------------------------------------------------------------------- #
+def figure_architecture_multitask(path: Path) -> None:
+    fig, ax = new_canvas((11, 3.9))
+    ax.set_ylim(0, 40)
+
+    ax.text(50, 38.4, "Our DeepDTAGen port: one shared representation, three objectives",
+            ha="center", fontsize=9.6, fontweight="bold")
+
+    box(ax, 1.5, 22.0, 11, 5.6, "Compound\ngraph", "#eaf1f8")
+    box(ax, 15.0, 22.0, 12, 5.6, "GCN layers 1-3\n(graph encoder)", "#eaf1f8")
+    arrow(ax, 13.0, 24.8, 14.6, 24.8)
+
+    box(ax, 30.0, 27.0, 12, 5.4, "Drug_FCs\n+ max pool", "#e8eaf6")
+    box(ax, 30.0, 19.0, 12, 5.4, "mean / log-variance\n(VAE head)", "#e8eaf6")
+    arrow(ax, 27.4, 24.8, 29.6, 29.6)
+    arrow(ax, 27.4, 24.8, 29.6, 21.6)
+
+    box(ax, 45.0, 29.0, 10, 5.4, "Affinity\nhead", "#fde9e7")
+    arrow(ax, 42.4, 29.6, 44.6, 31.6)
+    ax.text(50, 36.2, "$\\widehat{y}$", ha="center", fontsize=8.5)
+
+    box(ax, 1.5, 8.0, 11, 5.6, "Protein\nsequence", "#e6f4ea")
+    box(ax, 15.0, 8.0, 12, 5.6, "Gated-CNN\n(3 blocks)", "#e6f4ea")
+    arrow(ax, 13.0, 10.8, 14.6, 10.8)
+    box(ax, 30.0, 8.0, 12, 5.6, "Protein vector\n+ condition", "#e6f4ea")
+    arrow(ax, 27.4, 10.8, 29.6, 10.8)
+
+    box(ax, 46.0, 16.0, 12, 5.6, "$z$ sample\n(from the VAE)", "#e8eaf6")
+    arrow(ax, 42.4, 21.6, 45.6, 19.0)
+    box(ax, 46.0, 8.0, 12, 5.6, "target condition\n+ affinity value", "#e6f4ea")
+    arrow(ax, 42.4, 10.8, 45.6, 10.8)
+
+    box(ax, 62.0, 12.0, 13, 5.8, "Transformer decoder\n(8 layers)", "#fff4e5")
+    arrow(ax, 58.4, 18.8, 61.6, 16.0)
+    arrow(ax, 58.4, 10.8, 61.6, 13.4)
+    arrow(ax, 50.0, 29.6, 66.0, 18.0, color="#c0392b", style="-|>", ls="--")
+    ax.text(63.5, 21.5, "affinity condition", fontsize=7.2, color="#c0392b")
+
+    box(ax, 78.0, 12.0, 11, 5.8, "SMILES\nstring", "#fde9e7")
+    arrow(ax, 75.4, 14.9, 77.6, 14.9)
+
+    box(ax, 91.0, 25.0, 8, 5.4, "$\\mathcal{L}_{aff}$\nMSE", "#fde9e7")
+    box(ax, 91.0, 17.0, 8, 5.4, "$\\mathcal{L}_{LM}$\ncross-entropy", "#fff4e5")
+    box(ax, 91.0, 9.0, 8, 5.4, "$\\beta D_{KL}$\nprior match", "#e8eaf6")
+    ax.text(50, 3.4,
+            "Total objective:  $\\mathcal{L} = w_{aff}\\,\\mathrm{MSE}(\\hat{y},y) + w_{LM}\\,\\mathcal{L}_{LM} + \\beta\\,D_{KL}(q(z|x)\\,\\|\\,p(z))$"
+            "   |   FetterGrad aligns the task gradients in the shared latent space.",
+            ha="center", fontsize=7.8, color="#34495e", style="italic")
+    save(fig, path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     out = args.output_dir
     figure_pipeline(out / "fig_pipeline.png")
+    figure_architecture_deepdta(out / "fig_architecture_deepdta.png")
+    figure_architecture_graphdta(out / "fig_architecture_graphdta.png")
+    figure_architecture_multitask(out / "fig_architecture_multitask.png")
     figure_label_scale(out / "fig_label_scale.png")
     figure_deepdta_seeds(out / "fig_deepdta_seeds.png")
     figure_kiba_sixfold(out / "fig_kiba_sixfold.png")
