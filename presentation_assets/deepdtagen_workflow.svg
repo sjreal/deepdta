@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="880" viewBox="0 0 1520 880" role="img" aria-labelledby="title desc">
+  <title id="title">DeepDTAGen workflow</title>
+  <desc id="desc">DeepDTAGen encodes drug graphs and protein sequences for affinity regression and uses a variational graph representation plus protein and affinity conditioning in a Transformer to generate SMILES.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#172033}.title{font-size:30px;font-weight:700}.subtitle{font-size:16px;fill:#526078}
+      .lane{font-size:17px;font-weight:700}.box{stroke-width:2;rx:14}.t{font-size:16px;font-weight:700}.s{font-size:13px;fill:#475569}
+      .arrow{stroke:#64748b;stroke-width:3;fill:none;marker-end:url(#arrow)}.dash{stroke:#8b5cf6;stroke-width:2.5;stroke-dasharray:8 7;fill:none;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1520" height="880" rx="22" fill="#f8fafc"/>
+  <text x="52" y="56" class="title">DeepDTAGen — joint affinity prediction and conditional molecule generation</text>
+  <text x="52" y="86" class="subtitle">The affinity pathway uses pooled drug/protein vectors; the generator additionally uses a variational graph latent and Transformer.</text>
+
+  <text x="52" y="145" class="lane" fill="#a24b16">DRUG INPUT</text>
+  <rect x="50" y="162" width="190" height="88" class="box" fill="#fff1e6" stroke="#e07a36"/>
+  <text x="145" y="198" text-anchor="middle" class="t">SMILES → graph</text><text x="145" y="223" text-anchor="middle" class="s">94-d atom features</text>
+  <path d="M240 206 H280" class="arrow"/>
+  <rect x="285" y="162" width="210" height="88" class="box" fill="#fff1e6" stroke="#e07a36"/>
+  <text x="390" y="198" text-anchor="middle" class="t">GCN × 3</text><text x="390" y="223" text-anchor="middle" class="s">graph node representations</text>
+
+  <path d="M495 190 H535 V176 H565" class="arrow"/>
+  <rect x="570" y="135" width="220" height="82" class="box" fill="#fff1e6" stroke="#e07a36"/>
+  <text x="680" y="169" text-anchor="middle" class="t">Global max pool + FC</text><text x="680" y="194" text-anchor="middle" class="s">PMVO drug vector · 128-d</text>
+
+  <path d="M495 222 H535 V321 H565" class="arrow"/>
+  <rect x="570" y="280" width="220" height="82" class="box" fill="#f3e8ff" stroke="#8b5cf6"/>
+  <text x="680" y="314" text-anchor="middle" class="t">μ, log σ² → sample z</text><text x="680" y="339" text-anchor="middle" class="s">variational graph latent</text>
+
+  <text x="52" y="438" class="lane" fill="#087e8b">TARGET INPUT</text>
+  <rect x="50" y="455" width="190" height="88" class="box" fill="#e0f7fa" stroke="#1597a5"/>
+  <text x="145" y="491" text-anchor="middle" class="t">Protein sequence</text><text x="145" y="516" text-anchor="middle" class="s">amino-acid tokens</text>
+  <path d="M240 499 H280" class="arrow"/>
+  <rect x="285" y="455" width="210" height="88" class="box" fill="#e0f7fa" stroke="#1597a5"/>
+  <text x="390" y="491" text-anchor="middle" class="t">Gated CNN × 3</text><text x="390" y="516" text-anchor="middle" class="s">Conv(h) ⊙ sigmoid(Gate(h))</text>
+  <path d="M495 480 H535 V465 H565" class="arrow"/>
+  <rect x="570" y="420" width="220" height="82" class="box" fill="#e0f7fa" stroke="#1597a5"/>
+  <text x="680" y="454" text-anchor="middle" class="t">Protein projection</text><text x="680" y="479" text-anchor="middle" class="s">target vector · 128-d</text>
+  <path d="M790 461 H835 V390 H900" class="arrow"/>
+  <path d="M495 518 H535 V565 H565" class="arrow"/>
+  <rect x="570" y="525" width="220" height="82" class="box" fill="#e0f7fa" stroke="#1597a5"/>
+  <text x="680" y="559" text-anchor="middle" class="t">Protein condition map</text><text x="680" y="584" text-anchor="middle" class="s">CNN activations → 376-d</text>
+  <path d="M790 566 H810 V284 H830" class="arrow"/>
+
+  <rect x="830" y="165" width="305" height="130" class="box" fill="#f3e8ff" stroke="#8b5cf6"/>
+  <text x="982" y="202" text-anchor="middle" class="t">Conditioned graph memory</text>
+  <text x="982" y="230" text-anchor="middle" class="s">node sequence + latent z</text>
+  <text x="982" y="254" text-anchor="middle" class="s">+ target condition + desired affinity</text>
+  <text x="982" y="278" text-anchor="middle" class="s">Transformer encoder · 8 layers</text>
+  <path d="M790 321 H815 V265 H830" class="arrow"/>
+
+  <rect x="900" y="330" width="235" height="78" class="box" fill="#fef3c7" stroke="#d4a20b"/>
+  <text x="1017" y="364" text-anchor="middle" class="t">Affinity head</text><text x="1017" y="389" text-anchor="middle" class="s">drug + protein vectors → MLP</text>
+  <path d="M790 176 H810 V352 H900" class="arrow"/>
+  <path d="M790 461 H830 V388 H900" class="arrow"/>
+  <path d="M1135 369 H1180" class="arrow"/>
+  <rect x="1185" y="330" width="275" height="78" class="box" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="1322" y="364" text-anchor="middle" class="t">Predicted affinity ŷ</text><text x="1322" y="389" text-anchor="middle" class="s">scalar · optimize MSE</text>
+
+  <rect x="1185" y="155" width="275" height="114" class="box" fill="#eef2ff" stroke="#6366f1"/>
+  <text x="1322" y="193" text-anchor="middle" class="t">Transformer decoder</text><text x="1322" y="220" text-anchor="middle" class="s">8 layers · start / previous SMILES tokens</text><text x="1322" y="245" text-anchor="middle" class="s">causal prediction + memory attention</text>
+  <path d="M1135 230 H1180" class="arrow"/>
+  <rect x="1185" y="475" width="275" height="100" class="box" fill="#fff1e6" stroke="#e07a36"/>
+  <text x="1322" y="514" text-anchor="middle" class="t">Generated SMILES</text><text x="1322" y="542" text-anchor="middle" class="s">autoregressive tokens → molecule</text>
+  <path d="M1322 269 V470" class="arrow"/>
+
+  <rect x="50" y="672" width="1410" height="138" rx="16" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="78" y="712" class="t">Joint training objective</text>
+  <text x="78" y="752" class="s" style="font-size:17px">L = λaff · MSE(ŷ, y) + λLM · CrossEntropy(next SMILES token) + β · KL[q(z|G) || N(0, I)]</text>
+  <text x="78" y="785" class="s">Project fine-tuning: λaff = 1, λLM = 1, β = 0.01; pretraining uses token cross-entropy + βKL (β = 0.1 in the corrected run).</text>
+  <path d="M680 362 V662" class="dash"/>
+  <path d="M680 607 V662" class="dash"/>
+</svg>
